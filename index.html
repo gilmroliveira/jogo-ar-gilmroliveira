@@ -1,4 +1,5 @@
 <!doctype html>
+<!-- jogo-ar v2: giroscópio corrigido 2026-12-19 (watchdog, absolute, treino) -->
 <html lang="pt-BR">
   <head>
     <meta charset="utf-8" />
@@ -222,6 +223,7 @@
           <button type="button" class="btn-ghost mt8" id="btn-gyro-lobby">🧭 Ativar mira por movimento (giroscópio)</button>
 
           <ul class="rules">
+            <li>🧭 Para a mira por movimento funcionar, abra o link no <strong>Chrome</strong> (navegador interno de outros apps pode bloquear o sensor), segure o celular em pé e permita câmera e sensores.</li>
             <li>🎯 A mira fica no meio da tela: vire o celular (ou arraste o dedo) até o alvo entrar nela; ela fica dourada quando o alvo está na mira.</li>
             <li>➤ Setas na borda mostram para onde virar quando o alvo está fora da vista.</li>
             <li><span style="color:#38bdf8">◉ Jogador da sala</span> aparece ao seu redor com nome e vida: cada acerto tira 25 de vida e vale 150 pts. Zerar a vida dele vale +250.</li>
@@ -276,6 +278,7 @@
       var myId = "p" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
       var screen = "lobby"; // lobby | playing | finished
       var camOn = false, stream = null, gyroOn = false, gyroTried = false;
+      var gyroPending = false, gyroOptOut = false, gyroWatchdog = null, gyroSource = null, gyroHasReading = false;
       var gyroView = { yaw: 0, pitch: 0 }, offset = { yaw: 0, pitch: 0 }, calib = null;
       var targets = [], nextId = 1;
       var score = 0, hits = 0, shots = 0, combo = 0, bestCombo = 0;
@@ -503,42 +506,80 @@
       }
       function onOrientation(e) {
         if (e.alpha == null || e.beta == null || e.gamma == null) return;
+        // Trava na primeira fonte válida (absolute ou comum): misturar as duas faz a mira pular.
+        if (gyroSource && gyroSource !== e.type) return;
+        gyroSource = e.type;
         var a = e.alpha * RAD, b = e.beta * RAD, g = e.gamma * RAD;
         var dirX = -Math.sin(g) * Math.cos(a) - Math.cos(g) * Math.sin(b) * Math.sin(a);
         var dirY = -Math.sin(g) * Math.sin(a) + Math.cos(g) * Math.sin(b) * Math.cos(a);
         var dirZ = -Math.cos(g) * Math.cos(b);
         var yaw = Math.atan2(dirX, dirY) / RAD;
         var pitch = Math.asin(clamp(dirZ, -1, 1)) / RAD;
-        if (calib) { offset = { yaw: calib.yaw - yaw, pitch: calib.pitch - pitch }; calib = null; }
-        gyroView = { yaw: yaw, pitch: pitch };
+        if (!gyroHasReading) {
+          gyroHasReading = true;
+          gyroView = { yaw: yaw, pitch: pitch };
+          if (calib) { offset = { yaw: calib.yaw - yaw, pitch: calib.pitch - pitch }; calib = null; }
+        } else {
+          // Suavização leve contra tremida do sensor.
+          gyroView = {
+            yaw: gyroView.yaw + wrap180(yaw - gyroView.yaw) * 0.45,
+            pitch: gyroView.pitch + (pitch - gyroView.pitch) * 0.45
+          };
+          if (calib) { offset = { yaw: calib.yaw - gyroView.yaw, pitch: calib.pitch - gyroView.pitch }; calib = null; }
+        }
+        if (gyroPending) {
+          // Só confirma "movimento ativo" depois da primeira leitura real do sensor.
+          gyroPending = false; gyroOn = true;
+          if (gyroWatchdog) { clearTimeout(gyroWatchdog); gyroWatchdog = null; }
+          notice(""); syncGyroUi();
+        }
+      }
+      function removeGyroListeners() {
+        window.removeEventListener("deviceorientation", onOrientation);
+        window.removeEventListener("deviceorientationabsolute", onOrientation);
       }
       function enableGyro(calibrateTo) {
         calib = calibrateTo || effView();
+        gyroOptOut = false;
         var DOE = window.DeviceOrientationEvent;
         if (!DOE) { calib = null; gyroTried = true; notice("Este aparelho não liberou o giroscópio. Arraste o dedo na tela para direcionar a mira."); syncGyroUi(); return; }
         var begin = function () {
-          if (!gyroOn) window.addEventListener("deviceorientation", onOrientation);
-          gyroOn = true; gyroTried = true; notice(""); syncGyroUi();
+          gyroSource = null; gyroHasReading = false; gyroPending = true; gyroTried = true;
+          window.addEventListener("deviceorientationabsolute", onOrientation);
+          window.addEventListener("deviceorientation", onOrientation);
+          if (gyroWatchdog) clearTimeout(gyroWatchdog);
+          gyroWatchdog = setTimeout(function () {
+            if (!gyroPending) return;
+            // Nenhuma leitura válida: navegador bloqueou o sensor (comum em navegador interno de app).
+            gyroPending = false; gyroOn = false; calib = null;
+            removeGyroListeners();
+            notice("O sensor de movimento não respondeu neste navegador. Abra este link no Chrome, permita os sensores de movimento e toque de novo em Ativar mira. Enquanto isso, arraste o dedo na tela para mirar.");
+            syncGyroUi();
+          }, 3000);
+          syncGyroUi();
         };
         if (typeof DOE.requestPermission === "function") {
           DOE.requestPermission().then(function (res) {
             if (res === "granted") begin();
             else { calib = null; gyroTried = true; notice("Permissão de movimento negada. Arraste o dedo na tela para direcionar a mira."); syncGyroUi(); }
-          }).catch(function () { calib = null; gyroTried = true; syncGyroUi(); });
+          }).catch(function () { calib = null; gyroTried = true; notice("Não consegui pedir a permissão de movimento. Toque de novo em Ativar mira ou arraste o dedo para mirar."); syncGyroUi(); });
         } else begin();
       }
       function disableGyro() {
-        window.removeEventListener("deviceorientation", onOrientation);
+        removeGyroListeners();
+        if (gyroWatchdog) { clearTimeout(gyroWatchdog); gyroWatchdog = null; }
         var v = effView(); offset = { yaw: v.yaw, pitch: v.pitch }; gyroView = { yaw: 0, pitch: 0 };
-        gyroOn = false; calib = null; syncGyroUi();
+        gyroOn = false; gyroPending = false; gyroOptOut = true; gyroHasReading = false; calib = null; syncGyroUi();
       }
       function syncGyroUi() {
-        $("btn-gyro").textContent = gyroOn ? "Mira: movimento ✓" : "Mira: arrastar";
-        $("btn-gyro-lobby").textContent = gyroOn ? "🧭 Mira por movimento ativada"
+        $("btn-gyro").textContent = gyroOn ? "Mira: movimento ✓" : gyroPending ? "Mira: ativando sensor…" : "Mira: arrastar";
+        $("btn-gyro-lobby").textContent = gyroOn ? "🧭 Mira por movimento ativada ✓ vire o celular"
+          : gyroPending ? "🧭 Ativando sensor… vire o celular"
           : gyroTried ? "🧭 Movimento indisponível — mira arrastando o dedo"
           : "🧭 Ativar mira por movimento (giroscópio)";
         $("hint").textContent = gyroOn
-          ? "Vire o celular para direcionar a mira até o alvo. Siga as setas da borda."
+          ? "Vire o celular em pé para direcionar a mira até o alvo. Siga as setas da borda."
+          : gyroPending ? "Ativando o sensor de movimento… vire o celular."
           : "Arraste o dedo na tela para direcionar a mira até o alvo. Siga as setas da borda.";
         updateHud();
       }
@@ -782,14 +823,18 @@
         score = 0; hits = 0; shots = 0; combo = 0; bestCombo = 0;
         ammo = MAGAZINE; reloading = false; timeLeft = GAME_SECONDS;
         life = 100; respawnUntil = 0;
-        var spawnView = gyroOn ? effView() : { yaw: 0, pitch: 0 };
-        if (!gyroOn) { gyroView = { yaw: 0, pitch: 0 }; offset = { yaw: 0, pitch: 0 }; }
+        // Mira recentrada onde o celular está apontando ao começar.
+        var spawnView = { yaw: 0, pitch: 0 };
+        if (gyroOn && gyroHasReading) offset = { yaw: -gyroView.yaw, pitch: -gyroView.pitch };
+        else if (!gyroPending) { gyroView = { yaw: 0, pitch: 0 }; offset = { yaw: 0, pitch: 0 }; }
         targets = [spawnTarget(spawnView), spawnTarget(spawnView)];
         screen = "playing";
         $("lobby").style.display = "none"; $("finished").style.display = "none";
         $("controls").style.display = "block"; $("drag").style.display = "block";
         notice("");
-        if (withCamera) { startCamera(); if (!gyroOn) enableGyro(spawnView); }
+        if (withCamera) startCamera();
+        // Giroscópio vale com ou sem câmera (antes o treino nunca ativava o sensor).
+        if (!gyroOn && !gyroPending && !gyroOptOut) enableGyro(spawnView);
         publishPresence("jogando");
         var others = Object.keys(players).length;
         feed(others ? "◉ " + others + " jogador(es) na sala viraram alvo ao seu redor. Siga as setas azuis!"
