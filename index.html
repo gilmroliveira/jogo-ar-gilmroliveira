@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- jogo-ar v2: giroscópio corrigido 2026-12-19 (watchdog, absolute, treino) -->
+<!-- jogo-ar v3: anti tela-preta 2026-12-19 (frame watchdog, fallback treino visível, banner fora do lobby) -->
 <html lang="pt-BR">
   <head>
     <meta charset="utf-8" />
@@ -7,7 +7,7 @@
     <meta name="color-scheme" content="dark" />
     <link rel="icon" href="data:," />
     <title>Jogo AR público — Missão gilmroliveira</title>
-    <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
     <style>
       * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
       html, body { margin: 0; height: 100%; overscroll-behavior: none; }
@@ -20,13 +20,13 @@
       button { cursor: pointer; min-height: 44px; }
       .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
       #stage { position: relative; height: 100dvh; width: 100%; overflow: hidden; user-select: none; }
-      #cam { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none; }
-      #scene { position: absolute; inset: 0; }
-      #scene .sky { position: absolute; inset: 0; background: linear-gradient(180deg, #0b2a3a 0%, #0a3d2e 55%, #07130d 100%); }
+      #cam { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; object-fit: cover; display: none; background: transparent; }
+      #scene { position: absolute; inset: 0; z-index: 0; }
+      #scene .sky { position: absolute; inset: 0; background: linear-gradient(180deg, #155e75 0%, #166534 55%, #14532d 100%); }
       #scene .sun { position: absolute; right: 8%; top: 10%; width: 64px; height: 64px; border-radius: 50%; background: rgba(251,191,36,.8); filter: blur(1px); }
       #scene .hill-l { position: absolute; bottom: 18%; left: 0; height: 34%; width: 26%; background: rgba(4,18,12,.9); clip-path: polygon(0 100%,0 35%,45% 0,100% 40%,100% 100%); }
       #scene .hill-r { position: absolute; bottom: 18%; right: 0; height: 40%; width: 30%; background: rgba(3,16,10,.9); clip-path: polygon(0 100%,0 45%,55% 0,100% 30%,100% 100%); }
-      #scene .ground { position: absolute; bottom: 0; left: 0; height: 20%; width: 100%; background: #051a10; }
+      #scene .ground { position: absolute; bottom: 0; left: 0; height: 20%; width: 100%; background: #052e16; }
       #scene .grid { position: absolute; inset: 0; background:
         linear-gradient(rgba(34,255,136,.07) 1px, transparent 1px),
         linear-gradient(90deg, rgba(34,255,136,.07) 1px, transparent 1px);
@@ -77,6 +77,11 @@
       .pill { background: rgba(0,0,0,.55); border-radius: 999px; padding: 5px 12px; font-size: 12px; backdrop-filter: blur(4px); }
       #mini-rank { margin-top: 8px; width: 176px; background: rgba(0,0,0,.55); border-radius: 12px; padding: 8px 12px; font-size: 12px; backdrop-filter: blur(4px); display: none; }
       #mini-rank div { display: flex; justify-content: space-between; gap: 8px; }
+      #cam-banner { position: absolute; z-index: 45; left: 12px; right: 12px; top: calc(env(safe-area-inset-top, 0px) + 132px);
+        display: none; border: 1px solid rgba(251,191,36,.65); border-radius: 14px; padding: 10px 12px;
+        background: rgba(69,26,3,.92); color: #fef3c7; font-size: 14px; font-weight: 700; box-shadow: 0 8px 28px rgba(0,0,0,.45); }
+      #cam-banner button { margin-top: 8px; width: 100%; border: 0; border-radius: 10px; padding: 10px;
+        background: #fbbf24; color: #451a03; font-weight: 900; }
       #feed { position: absolute; z-index: 35; left: 12px; top: 168px; display: flex; flex-direction: column; gap: 6px; pointer-events: none; max-width: 78vw; }
       .feed-item { background: rgba(0,0,0,.65); border-radius: 10px; padding: 6px 10px; font-size: 13px; font-weight: 700; animation: pop .18s ease-out; }
       #controls { position: absolute; inset: auto 0 0 0; z-index: 40; padding: 0 16px calc(max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) + 10px); display: none; }
@@ -139,7 +144,7 @@
   </head>
   <body>
     <div id="stage">
-      <video id="cam" playsinline muted aria-label="Câmera do celular mostrando o ambiente real"></video>
+      <video id="cam" autoplay playsinline muted disablepictureinpicture aria-label="Câmera do celular mostrando o ambiente real"></video>
       <div id="scene" aria-hidden="true">
         <div class="sky"></div><div class="sun"></div>
         <div class="hill-l"></div><div class="hill-r"></div>
@@ -176,6 +181,8 @@
         <div id="mini-rank" class="mono" aria-label="Ranking ao vivo da sala"></div>
       </header>
 
+      <div id="cam-banner" role="alert"><span id="cam-banner-text"></span>
+        <button type="button" id="btn-cam-retry" style="display:none">Tentar câmera de novo</button></div>
       <div id="feed" aria-live="polite"></div>
 
       <div id="controls">
@@ -278,6 +285,7 @@
       var myId = "p" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
       var screen = "lobby"; // lobby | playing | finished
       var camOn = false, stream = null, gyroOn = false, gyroTried = false;
+      var camPending = false, camAttempt = 0, camTimers = [];
       var gyroPending = false, gyroOptOut = false, gyroWatchdog = null, gyroSource = null, gyroHasReading = false;
       var gyroView = { yaw: 0, pitch: 0 }, offset = { yaw: 0, pitch: 0 }, calib = null;
       var targets = [], nextId = 1;
@@ -296,7 +304,8 @@
       function myName() { return nameInput.value.trim().slice(0, 24) || "Jogador"; }
       function cleanRoom() { return roomInput.value.trim().toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 12) || "GILMAR"; }
       function effView() { return { yaw: gyroView.yaw + offset.yaw, pitch: clamp(gyroView.pitch + offset.pitch, -80, 85) }; }
-      function notice(msg) { var n = $("notice"); n.textContent = msg || ""; n.style.display = msg ? "block" : "none"; }
+      function notice(msg) { var n = $("notice"); n.textContent = msg || ""; n.style.display = msg ? "block" : "none";
+        if (msg && screen !== "lobby") feed(msg, "#fde68a"); }
 
       function beep(freq, dur, type) {
         try {
@@ -477,31 +486,106 @@
       }
 
       /* ---------- Câmera e giroscópio ---------- */
+      function camBanner(msg, showRetry) {
+        $("cam-banner-text").textContent = msg || "";
+        $("btn-cam-retry").style.display = showRetry ? "block" : "none";
+        $("cam-banner").style.display = msg ? "block" : "none";
+      }
+      function clearCamTimers() { camTimers.forEach(function (t) { clearTimeout(t); clearInterval(t); }); camTimers = []; }
+      function cameraFallback(msg) {
+        // Nunca tela preta muda: libera a câmera, volta o cenário de treino visível e avisa fora do lobby.
+        camAttempt++; clearCamTimers(); camPending = false; camOn = false;
+        if (stream) { try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {} }
+        stream = null;
+        var v = $("cam"); try { v.pause(); } catch (e) {} v.srcObject = null;
+        syncCamUi(); notice(msg); camBanner(msg, true);
+      }
       function startCamera() {
-        if (stream) { camOn = true; syncCamUi(); return; }
-        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-          notice("Este aparelho/navegador não liberou a câmera. Modo cenário de treino ativado."); return;
+        if (camOn && stream) { syncCamUi(); return; }
+        if (camPending) return;
+        if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          cameraFallback("Câmera indisponível neste navegador/contexto. Você está no cenário de treino — abra o link no Chrome (HTTPS) e permita a câmera.");
+          return;
         }
+        camPending = true;
+        var attempt = ++camAttempt;
+        // Cenário de treino continua visível até o primeiro frame real da câmera
+        // (vídeo renderiza por baixo dele, para o navegador não pausar os frames).
+        syncCamUi();
+        camBanner("Ligando a câmera… permita o acesso se o Chrome perguntar. Enquanto isso o cenário de treino fica visível.", false);
+        camTimers.push(setTimeout(function () {
+          if (camPending && attempt === camAttempt)
+            camBanner("A câmera ainda não respondeu. Confira a permissão no Chrome ou continue no cenário de treino.", true);
+        }, 7000));
         navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false })
-          .catch(function () { return navigator.mediaDevices.getUserMedia({ video: true, audio: false }); })
-          .then(function (s) {
-            stream = s; camOn = true;
-            var v = $("cam"); v.srcObject = s; v.play().catch(function () {});
-            notice(""); syncCamUi();
+          .catch(function (err) {
+            if (err && (err.name === "OverconstrainedError" || err.name === "NotFoundError"))
+              return navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+            throw err;
           })
-          .catch(function () {
-            camOn = false; syncCamUi();
-            notice("Câmera não liberada. Toque em Ligar câmera e permita o acesso, ou treine no cenário.");
+          .then(function (s) {
+            if (attempt !== camAttempt) { s.getTracks().forEach(function (t) { t.stop(); }); return; }
+            stream = s;
+            var v = $("cam");
+            v.muted = true; v.playsInline = true; v.autoplay = true; v.srcObject = s;
+            s.getVideoTracks().forEach(function (t) {
+              t.onended = function () { if (attempt === camAttempt && (camOn || camPending)) cameraFallback("A câmera parou. Você voltou ao cenário de treino — toque em Tentar câmera de novo."); };
+              t.onmute = function () { if (attempt === camAttempt && camOn) cameraFallback("A câmera ficou sem imagem (tela preta). Você voltou ao cenário de treino — toque em Tentar câmera de novo."); };
+            });
+            var confirmed = false, firstTime = null, playTried = 0;
+            function confirmFrame() {
+              if (confirmed || attempt !== camAttempt) return;
+              confirmed = true; clearCamTimers(); camPending = false; camOn = true;
+              camBanner("", false); notice(""); syncCamUi();
+              feed("📷 Câmera ligada — o ambiente real é o cenário.", "#86efac");
+            }
+            if (typeof v.requestVideoFrameCallback === "function")
+              v.requestVideoFrameCallback(function () { if (v.videoWidth > 0) confirmFrame(); });
+            var poll = setInterval(function () {
+              if (attempt !== camAttempt || confirmed) { clearInterval(poll); return; }
+              if (v.readyState >= 2 && v.videoWidth > 0 && !v.paused) {
+                if (firstTime === null) firstTime = v.currentTime;
+                else if (v.currentTime > firstTime + 0.03) { clearInterval(poll); confirmFrame(); }
+              }
+            }, 200);
+            camTimers.push(poll);
+            camTimers.push(setTimeout(function () {
+              if (!confirmed && attempt === camAttempt)
+                cameraFallback("A câmera ligou, mas não mostrou imagem (tela preta). Você está no cenário de treino — feche outros apps que usam a câmera, confira a permissão no Chrome e toque em Tentar câmera de novo.");
+            }, 5000));
+            (function tryPlay() {
+              var pr = v.play();
+              if (pr && pr.catch) pr.catch(function () {
+                if (attempt !== camAttempt || confirmed) return;
+                if (++playTried < 2) camTimers.push(setTimeout(tryPlay, 600));
+                else cameraFallback("O navegador não deixou o vídeo da câmera tocar. Você está no cenário de treino — toque em Tentar câmera de novo.");
+              });
+            })();
+          })
+          .catch(function (err) {
+            if (attempt !== camAttempt) return;
+            var name = err && err.name;
+            var msg = name === "NotAllowedError"
+              ? "Permissão da câmera negada. Você está no cenário de treino — no Chrome, toque no cadeado da barra de endereço, permita a câmera e tente de novo."
+              : name === "NotReadableError"
+              ? "A câmera está ocupada por outro app. Você está no cenário de treino — feche o outro app e toque em Tentar câmera de novo."
+              : "Não consegui ligar a câmera. Você está no cenário de treino — confira a permissão no Chrome e toque em Tentar câmera de novo.";
+            cameraFallback(msg);
           });
       }
       function stopCamera() {
+        camAttempt++; clearCamTimers(); camPending = false;
         if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
-        stream = null; camOn = false; $("cam").srcObject = null; syncCamUi();
+        stream = null; camOn = false; $("cam").srcObject = null; camBanner("", false); syncCamUi();
       }
       function syncCamUi() {
-        $("cam").style.display = camOn ? "block" : "none";
+        // Vídeo só aparece depois do primeiro frame confirmado; enquanto liga,
+        // ele renderiza por baixo do cenário de treino visível (nunca tela preta).
+        $("cam").style.display = (camOn || camPending) ? "block" : "none";
+        $("cam").style.zIndex = camOn ? "1" : "0";
         $("scene").style.display = camOn ? "none" : "block";
-        $("btn-cam").textContent = camOn ? "Desligar câmera" : "Ligar câmera";
+        $("scene").style.zIndex = camPending ? "1" : "0";
+        $("btn-cam").textContent = camOn ? "Desligar câmera" : camPending ? "Ligando câmera…" : "Ligar câmera";
         updateHud();
       }
       function onOrientation(e) {
@@ -735,7 +819,7 @@
         $("hud-time").textContent = (screen === "playing" ? Math.ceil(timeLeft) : GAME_SECONDS) + "s";
         $("hud-time").style.color = (screen === "playing" && timeLeft <= 10) ? "#f87171" : "#fff";
         $("hud-combo").textContent = "×" + combo;
-        $("hud-mode").textContent = (camOn ? "● CÂMERA AR" : "○ TREINO") + " · MIRA " + (gyroOn ? "MOVIMENTO" : "ARRASTAR");
+        $("hud-mode").textContent = (camOn ? "● CÂMERA AR" : camPending ? "○ TREINO · LIGANDO CÂMERA" : "○ TREINO") + " · MIRA " + (gyroOn ? "MOVIMENTO" : "ARRASTAR");
         var ammoEl = $("hud-ammo");
         ammoEl.innerHTML = "";
         var full = document.createElement("span"); full.textContent = "▮".repeat(ammo);
@@ -832,7 +916,7 @@
         $("lobby").style.display = "none"; $("finished").style.display = "none";
         $("controls").style.display = "block"; $("drag").style.display = "block";
         notice("");
-        if (withCamera) startCamera();
+        if (withCamera) startCamera(); else { stopCamera(); camBanner("", false); }
         // Giroscópio vale com ou sem câmera (antes o treino nunca ativava o sensor).
         if (!gyroOn && !gyroPending && !gyroOptOut) enableGyro(spawnView);
         publishPresence("jogando");
@@ -862,7 +946,7 @@
         $("stat-hits").textContent = hits + "/" + shots;
         $("stat-acc").textContent = (shots ? Math.round(hits / shots * 100) : 0) + "%";
         $("stat-combo").textContent = "×" + bestCombo;
-        $("controls").style.display = "none"; $("drag").style.display = "none";
+        $("controls").style.display = "none"; $("drag").style.display = "none"; camBanner("", false);
         $("finished").style.display = "block";
         publishPresence("terminou");
         updateHud(); renderRanking();
@@ -871,7 +955,7 @@
         screen = "lobby"; targets = [];
         clearInterval(gameTimer);
         $("controls").style.display = "none"; $("drag").style.display = "none";
-        $("finished").style.display = "none"; $("lobby").style.display = "block";
+        $("finished").style.display = "none"; $("lobby").style.display = "block"; camBanner("", false);
         publishPresence("na sala");
         updateHud(); renderRanking();
       }
@@ -895,6 +979,7 @@
       $("shoot").addEventListener("pointerdown", function (e) { e.preventDefault(); shoot(); });
       $("btn-reload").addEventListener("click", reload);
       $("btn-cam").addEventListener("click", function () { camOn ? stopCamera() : startCamera(); });
+      $("btn-cam-retry").addEventListener("click", function () { camPending = false; startCamera(); });
       $("btn-gyro").addEventListener("click", function () { gyroOn ? disableGyro() : enableGyro(); });
       $("btn-gyro-lobby").addEventListener("click", function () { gyroOn ? disableGyro() : enableGyro(); });
       $("btn-exit").addEventListener("click", toLobby);
@@ -922,6 +1007,7 @@
       nameInput.addEventListener("change", function () { publishPresence(); renderRanking(); });
 
       connectRoom();
+      window.addEventListener("load", function () { if (!mqttClient) connectRoom(); });
       syncCamUi(); syncGyroUi(); updateHud(); renderRanking();
     </script>
   </body>
