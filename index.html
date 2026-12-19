@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- jogo-ar v3: anti tela-preta 2026-12-19 (frame watchdog, fallback treino visível, banner fora do lobby) -->
+<!-- jogo-ar v3: anti tela-preta + só jogadores 2026-12-19 (sem alvos/bomba/combo) -->
 <html lang="pt-BR">
   <head>
     <meta charset="utf-8" />
@@ -33,13 +33,7 @@
         background-size: 44px 44px; }
       #flash { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .35s; z-index: 4; }
       #drag { position: absolute; inset: 0; z-index: 5; touch-action: none; display: none; }
-      #targets { position: absolute; inset: 0; z-index: 10; pointer-events: none; }
-      .target { position: absolute; transform: translate(-50%,-50%); border: 0; background: none; padding: 0; pointer-events: auto; border-radius: 50%; min-height: 0; }
-      .target .ring { position: absolute; inset: 0; border-radius: 50%; border: 4px dashed; }
-      .target .ring2 { position: absolute; inset: 22%; border-radius: 50%; border: 2px solid; }
-      .target .dot { position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; transform: translate(-50%,-50%); border-radius: 50%; }
-      .target .x { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 26px; font-weight: 900; color: #fca5a5; }
-      .target .pts { position: absolute; top: -24px; left: 50%; transform: translateX(-50%); font-size: 12px; font-weight: 700; color: #fcd34d; }
+      #players-layer { position: absolute; inset: 0; z-index: 10; pointer-events: none; }
       .arrow { position: absolute; width: 36px; height: 36px; transform: translate(-50%,-50%); border-radius: 50%;
         background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; font-size: 18px; font-weight: 900; }
       .player-target { position: absolute; transform: translate(-50%,-50%); border: 0; background: none; padding: 0; pointer-events: auto; min-height: 0; width: 92px; height: 92px; }
@@ -55,8 +49,6 @@
       @keyframes floatUp { to { transform: translate(-50%,-160%); opacity: 0; } }
       @keyframes pop { from { scale: .4; } to { scale: 1; } }
       .pop { animation: pop .18s ease-out; }
-      @keyframes spin { to { rotate: 360deg; } }
-      .target .ring { animation: spin 6s linear infinite; }
       @keyframes lockPulse { 0%,100% { scale: 1; } 50% { scale: 1.12; } }
       #crosshair { position: absolute; z-index: 10; left: 50%; top: 46%; transform: translate(-50%,-50%); pointer-events: none; display: none; text-align: center; }
       #crosshair .box { position: relative; width: 80px; height: 80px; margin: 0 auto; }
@@ -82,6 +74,13 @@
         background: rgba(69,26,3,.92); color: #fef3c7; font-size: 14px; font-weight: 700; box-shadow: 0 8px 28px rgba(0,0,0,.45); }
       #cam-banner button { margin-top: 8px; width: 100%; border: 0; border-radius: 10px; padding: 10px;
         background: #fbbf24; color: #451a03; font-weight: 900; }
+      #solo-banner { position: absolute; z-index: 44; left: 20px; right: 20px; top: 56%; transform: translateY(-50%);
+        display: none; border: 1px solid rgba(56,189,248,.65); border-radius: 18px; padding: 16px;
+        background: rgba(8,47,73,.92); color: #e0f2fe; font-size: 16px; font-weight: 700; text-align: center;
+        box-shadow: 0 8px 28px rgba(0,0,0,.45); }
+      #solo-banner .code { color: #22ff88; font-size: 22px; font-weight: 900; letter-spacing: .14em; }
+      #solo-banner button { margin-top: 12px; width: 100%; border: 0; border-radius: 12px; padding: 12px;
+        background: #22ff88; color: #04150b; font-weight: 900; }
       #feed { position: absolute; z-index: 35; left: 12px; top: 168px; display: flex; flex-direction: column; gap: 6px; pointer-events: none; max-width: 78vw; }
       .feed-item { background: rgba(0,0,0,.65); border-radius: 10px; padding: 6px 10px; font-size: 13px; font-weight: 700; animation: pop .18s ease-out; }
       #controls { position: absolute; inset: auto 0 0 0; z-index: 40; padding: 0 16px calc(max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) + 10px); display: none; }
@@ -137,7 +136,7 @@
       .conn.on i { background: #22ff88; }
       .conn.off i { background: #f87171; }
       @media (prefers-reduced-motion: reduce) {
-        .target .ring, #crosshair.locked .box, .pop, .feed-item { animation: none; }
+        #crosshair.locked .box, .pop, .feed-item { animation: none; }
         .float { animation-duration: .01s; }
       }
     </style>
@@ -152,7 +151,7 @@
       </div>
       <div id="flash" aria-hidden="true"></div>
       <div id="drag" aria-hidden="true"></div>
-      <div id="targets"></div>
+      <div id="players-layer"></div>
 
       <div id="crosshair" aria-hidden="true">
         <div class="box">
@@ -167,10 +166,10 @@
         <div class="hud-row mono">
           <div class="hud-box"><div class="k">PONTOS</div><div class="v green" id="hud-score">0</div></div>
           <div class="hud-box" style="text-align:center"><div class="k">TEMPO</div><div class="v" id="hud-time">60s</div></div>
-          <div class="hud-box" style="text-align:right"><div class="k">COMBO</div><div class="v" style="color:#67e8f9" id="hud-combo">×0</div></div>
+          <div class="hud-box" style="text-align:right"><div class="k">JOGADORES</div><div class="v" style="color:#67e8f9" id="hud-players">1</div></div>
         </div>
         <div class="hud-row mono" style="margin-top:8px;align-items:center">
-          <span class="pill" id="hud-mode">○ TREINO · MIRA ARRASTAR</span>
+          <span class="pill" id="hud-mode">○ SEM CÂMERA · MIRA ARRASTAR</span>
           <span class="pill" id="hud-ammo" aria-label="Munição"></span>
         </div>
         <div id="life-wrap" class="mono">
@@ -183,6 +182,8 @@
 
       <div id="cam-banner" role="alert"><span id="cam-banner-text"></span>
         <button type="button" id="btn-cam-retry" style="display:none">Tentar câmera de novo</button></div>
+      <div id="solo-banner" role="status"><div id="solo-text"></div>
+        <button type="button" id="btn-copy-invite-game">📋 Copiar convite</button></div>
       <div id="feed" aria-live="polite"></div>
 
       <div id="controls">
@@ -195,14 +196,14 @@
           </div>
           <button type="button" id="shoot" class="mono" aria-label="Atirar"><span class="ico">◎</span>ATIRAR</button>
         </div>
-        <p id="hint" class="mono">Arraste o dedo na tela para direcionar a mira até o alvo. Siga as setas da borda.</p>
+        <p id="hint" class="mono">Arraste o dedo na tela para direcionar a mira até o jogador. Siga as setas da borda.</p>
       </div>
 
       <main class="panel-wrap" id="lobby">
         <section class="panel">
           <h1>Missão AR <span class="green">gilmroliveira</span></h1>
-          <p class="sub">A câmera do celular vira o cenário. Vire o celular para direcionar a mira
-            aos alvos em 60 segundos — e quem entrar na sua sala vira alvo com nome e vida.</p>
+          <p class="sub">A câmera do celular vira o cenário. Só há jogadores: quem entrar na sua sala
+            aparece ao seu redor com nome e vida — vire o celular, ponha ele na mira central e atire.</p>
 
           <div class="fields">
             <div>
@@ -223,7 +224,7 @@
 
           <button type="button" class="btn-main" id="btn-start-cam">📷 Iniciar com câmera AR</button>
           <div class="btn-row">
-            <button type="button" class="btn-ghost" id="btn-start-train">Treinar sem câmera</button>
+            <button type="button" class="btn-ghost" id="btn-start-train">Jogar sem câmera</button>
             <button type="button" class="btn-ghost" id="btn-join">Entrar só na sala</button>
           </div>
           <button type="button" class="btn-ghost mt8" id="btn-copy-invite">📋 Copiar convite com o código</button>
@@ -231,12 +232,11 @@
 
           <ul class="rules">
             <li>🧭 Para a mira por movimento funcionar, abra o link no <strong>Chrome</strong> (navegador interno de outros apps pode bloquear o sensor), segure o celular em pé e permita câmera e sensores.</li>
-            <li>🎯 A mira fica no meio da tela: vire o celular (ou arraste o dedo) até o alvo entrar nela; ela fica dourada quando o alvo está na mira.</li>
-            <li>➤ Setas na borda mostram para onde virar quando o alvo está fora da vista.</li>
+            <li>🎯 A mira fica no meio da tela: vire o celular (ou arraste o dedo) até o jogador entrar nela; ela fica azul com o nome dele quando está na mira.</li>
+            <li>➤ Setas azuis na borda mostram para onde virar quando o jogador está fora da vista.</li>
             <li><span style="color:#38bdf8">◉ Jogador da sala</span> aparece ao seu redor com nome e vida: cada acerto tira 25 de vida e vale 150 pts. Zerar a vida dele vale +250.</li>
-            <li><span class="green">◎ Verde</span> 100 pts · <span style="color:#67e8f9">◎ azul rápido</span> 200 · <span style="color:#fcd34d">◎ dourado</span> 300</li>
-            <li><span style="color:#f87171">✕ Bomba vermelha</span> tira 150 pts e zera o combo.</li>
-            <li>Combo de 5+ aumenta os pontos. Munição: 12 tiros por pente. Se sua vida zerar, você renasce em 3 segundos.</li>
+            <li>👥 Sem outro jogador na sala não há quem acertar: envie o link + código para alguém entrar.</li>
+            <li>Munição: 12 tiros por pente. Se sua vida zerar, você renasce em 3 segundos.</li>
           </ul>
 
           <section class="rank" aria-label="Ranking da sala">
@@ -254,7 +254,7 @@
           <div class="stats mono">
             <div><div class="v" id="stat-hits">0/0</div><div class="k">ACERTOS</div></div>
             <div><div class="v" id="stat-acc">0%</div><div class="k">PRECISÃO</div></div>
-            <div><div class="v" id="stat-combo">×0</div><div class="k">MELHOR COMBO</div></div>
+            <div><div class="v" id="stat-kills">0</div><div class="k">ELIMINAÇÕES</div></div>
           </div>
           <section class="rank" style="text-align:left" aria-label="Ranking final da sala">
             <h2 class="mono" id="rank-title-final">RANKING DA SALA GILMAR</h2>
@@ -271,12 +271,6 @@
       var GAME_SECONDS = 60, MAGAZINE = 12, RAD = Math.PI / 180;
       var CENTER = { x: 50, y: 46 };
       var TAN_H = Math.tan(32 * RAD), TAN_V = Math.tan(46 * RAD);
-      var KIND = {
-        normal: { ring: "#22ff88", core: "rgba(5,46,22,.8)", size: 78, ttl: 3600, points: 100, ang: 7.5, label: "Alvo" },
-        fast:   { ring: "#22d3ee", core: "rgba(8,51,68,.8)", size: 56, ttl: 2400, points: 200, ang: 5.5, label: "Alvo rápido" },
-        gold:   { ring: "#fbbf24", core: "rgba(69,26,3,.8)", size: 64, ttl: 2200, points: 300, ang: 6, label: "Alvo dourado" },
-        bomb:   { ring: "#f87171", core: "rgba(69,10,10,.8)", size: 70, ttl: 3600, points: -150, ang: 7, label: "Bomba, não atire" }
-      };
       function clamp(v, a, b) { return Math.min(b, Math.max(a, v)); }
       function wrap180(d) { return ((d + 540) % 360) - 180; }
       function $(id) { return document.getElementById(id); }
@@ -288,8 +282,7 @@
       var camPending = false, camAttempt = 0, camTimers = [];
       var gyroPending = false, gyroOptOut = false, gyroWatchdog = null, gyroSource = null, gyroHasReading = false;
       var gyroView = { yaw: 0, pitch: 0 }, offset = { yaw: 0, pitch: 0 }, calib = null;
-      var targets = [], nextId = 1;
-      var score = 0, hits = 0, shots = 0, combo = 0, bestCombo = 0;
+      var score = 0, hits = 0, shots = 0, kills = 0;
       var ammo = MAGAZINE, reloading = false, timeLeft = GAME_SECONDS;
       var life = 100, respawnUntil = 0;
       var players = {}; // id -> presence payload (+seenAt)
@@ -351,7 +344,7 @@
       function presencePayload(status) {
         return JSON.stringify({
           id: myId, name: myName(), score: score, hits: hits, shots: shots,
-          bestCombo: bestCombo, life: life, status: status || (screen === "playing" ? "jogando" : screen === "finished" ? "terminou" : "na sala"),
+          life: life, status: status || (screen === "playing" ? "jogando" : screen === "finished" ? "terminou" : "na sala"),
           ts: Date.now()
         });
       }
@@ -368,7 +361,7 @@
         if (joinedRoom === room && mqttClient) { publishPresence(); return; }
         if (typeof mqtt === "undefined") {
           joinedRoom = room;
-          setConn("off", "Sem conexão com a sala neste aparelho — dá para treinar sozinho.");
+          setConn("off", "Sem conexão com a sala neste aparelho — sem outro jogador na sala não há quem acertar.");
           renderRanking(); return;
         }
         if (mqttClient) { try { mqttClient.end(true); } catch (e) {} mqttClient = null; }
@@ -386,8 +379,8 @@
           renderRanking();
         });
         client.on("reconnect", function () { setConn("connecting", "Reconectando à sala " + room + "…"); });
-        client.on("offline", function () { setConn("off", "Conexão da sala caiu — tentando de novo. O treino continua."); });
-        client.on("error", function () { setConn("off", "Não consegui conectar à sala agora — dá para treinar sozinho."); });
+        client.on("offline", function () { setConn("off", "Conexão da sala caiu — tentando de novo. O jogo continua."); });
+        client.on("error", function () { setConn("off", "Não consegui conectar à sala agora — sem outro jogador na sala não há quem acertar."); });
         client.on("message", function (topic, payload) {
           var data;
           try { data = JSON.parse(payload.toString()); } catch (e) { return; }
@@ -396,7 +389,7 @@
             var isNew = !players[data.id];
             data.seenAt = Date.now();
             players[data.id] = data;
-            if (isNew && screen !== "lobby") feed("◉ " + (data.name || "Jogador") + " entrou na sala — virou alvo!", "#7dd3fc");
+            if (isNew && screen !== "lobby") feed("◉ " + (data.name || "Jogador") + " entrou na sala — apareceu na sua tela!", "#7dd3fc");
             renderRanking();
           } else if (topic.indexOf("/hit/") !== -1) {
             onHitReceived(data);
@@ -440,6 +433,16 @@
         list.sort(function (a, b) { return (b.score || 0) - (a.score || 0); });
         return list;
       }
+      function otherPlayers() {
+        return Object.keys(players).map(function (id) { return players[id]; })
+          .filter(function (p) { return p.status !== "saiu"; });
+      }
+      function syncSoloBanner() {
+        var solo = screen === "playing" && otherPlayers().length === 0;
+        $("solo-banner").style.display = solo ? "block" : "none";
+        if (solo) $("solo-text").innerHTML = "👥 Você está sozinho na sala <span class=\"code mono\">" + cleanRoom() +
+          "</span>.<br>Envie o link desta página + esse código para outro jogador — ele aparece aqui com nome e vida para você mirar. Sem outro jogador, não há quem acertar.";
+      }
       function renderRankingInto(el) {
         var list = playerList();
         el.innerHTML = "";
@@ -464,7 +467,7 @@
         el.appendChild(ol);
         if (list.length <= 1) {
           var hint = document.createElement("p"); hint.className = "small";
-          hint.textContent = "Ninguém mais na sala ainda. Envie o link + código para outro jogador entrar — ele vira alvo na sua tela.";
+          hint.textContent = "Ninguém mais na sala ainda. Envie o link + código para outro jogador entrar — ele aparece na sua tela.";
           el.appendChild(hint);
         }
       }
@@ -493,7 +496,7 @@
       }
       function clearCamTimers() { camTimers.forEach(function (t) { clearTimeout(t); clearInterval(t); }); camTimers = []; }
       function cameraFallback(msg) {
-        // Nunca tela preta muda: libera a câmera, volta o cenário de treino visível e avisa fora do lobby.
+        // Nunca tela preta muda: libera a câmera, volta o cenário sem câmera visível e avisa fora do lobby.
         camAttempt++; clearCamTimers(); camPending = false; camOn = false;
         if (stream) { try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {} }
         stream = null;
@@ -504,7 +507,7 @@
         if (camOn && stream) { syncCamUi(); return; }
         if (camPending) return;
         if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-          cameraFallback("Câmera indisponível neste navegador/contexto. Você está no cenário de treino — abra o link no Chrome (HTTPS) e permita a câmera.");
+          cameraFallback("Câmera indisponível neste navegador/contexto. Você está no cenário sem câmera — abra o link no Chrome (HTTPS) e permita a câmera.");
           return;
         }
         camPending = true;
@@ -512,10 +515,10 @@
         // Cenário de treino continua visível até o primeiro frame real da câmera
         // (vídeo renderiza por baixo dele, para o navegador não pausar os frames).
         syncCamUi();
-        camBanner("Ligando a câmera… permita o acesso se o Chrome perguntar. Enquanto isso o cenário de treino fica visível.", false);
+        camBanner("Ligando a câmera… permita o acesso se o Chrome perguntar. Enquanto isso o cenário sem câmera fica visível.", false);
         camTimers.push(setTimeout(function () {
           if (camPending && attempt === camAttempt)
-            camBanner("A câmera ainda não respondeu. Confira a permissão no Chrome ou continue no cenário de treino.", true);
+            camBanner("A câmera ainda não respondeu. Confira a permissão no Chrome ou continue no cenário sem câmera.", true);
         }, 7000));
         navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false })
           .catch(function (err) {
@@ -529,8 +532,8 @@
             var v = $("cam");
             v.muted = true; v.playsInline = true; v.autoplay = true; v.srcObject = s;
             s.getVideoTracks().forEach(function (t) {
-              t.onended = function () { if (attempt === camAttempt && (camOn || camPending)) cameraFallback("A câmera parou. Você voltou ao cenário de treino — toque em Tentar câmera de novo."); };
-              t.onmute = function () { if (attempt === camAttempt && camOn) cameraFallback("A câmera ficou sem imagem (tela preta). Você voltou ao cenário de treino — toque em Tentar câmera de novo."); };
+              t.onended = function () { if (attempt === camAttempt && (camOn || camPending)) cameraFallback("A câmera parou. Você voltou ao cenário sem câmera — toque em Tentar câmera de novo."); };
+              t.onmute = function () { if (attempt === camAttempt && camOn) cameraFallback("A câmera ficou sem imagem (tela preta). Você voltou ao cenário sem câmera — toque em Tentar câmera de novo."); };
             });
             var confirmed = false, firstTime = null, playTried = 0;
             function confirmFrame() {
@@ -551,14 +554,14 @@
             camTimers.push(poll);
             camTimers.push(setTimeout(function () {
               if (!confirmed && attempt === camAttempt)
-                cameraFallback("A câmera ligou, mas não mostrou imagem (tela preta). Você está no cenário de treino — feche outros apps que usam a câmera, confira a permissão no Chrome e toque em Tentar câmera de novo.");
+                cameraFallback("A câmera ligou, mas não mostrou imagem (tela preta). Você está no cenário sem câmera — feche outros apps que usam a câmera, confira a permissão no Chrome e toque em Tentar câmera de novo.");
             }, 5000));
             (function tryPlay() {
               var pr = v.play();
               if (pr && pr.catch) pr.catch(function () {
                 if (attempt !== camAttempt || confirmed) return;
                 if (++playTried < 2) camTimers.push(setTimeout(tryPlay, 600));
-                else cameraFallback("O navegador não deixou o vídeo da câmera tocar. Você está no cenário de treino — toque em Tentar câmera de novo.");
+                else cameraFallback("O navegador não deixou o vídeo da câmera tocar. Você está no cenário sem câmera — toque em Tentar câmera de novo.");
               });
             })();
           })
@@ -566,10 +569,10 @@
             if (attempt !== camAttempt) return;
             var name = err && err.name;
             var msg = name === "NotAllowedError"
-              ? "Permissão da câmera negada. Você está no cenário de treino — no Chrome, toque no cadeado da barra de endereço, permita a câmera e tente de novo."
+              ? "Permissão da câmera negada. Você está no cenário sem câmera — no Chrome, toque no cadeado da barra de endereço, permita a câmera e tente de novo."
               : name === "NotReadableError"
-              ? "A câmera está ocupada por outro app. Você está no cenário de treino — feche o outro app e toque em Tentar câmera de novo."
-              : "Não consegui ligar a câmera. Você está no cenário de treino — confira a permissão no Chrome e toque em Tentar câmera de novo.";
+              ? "A câmera está ocupada por outro app. Você está no cenário sem câmera — feche o outro app e toque em Tentar câmera de novo."
+              : "Não consegui ligar a câmera. Você está no cenário sem câmera — confira a permissão no Chrome e toque em Tentar câmera de novo.";
             cameraFallback(msg);
           });
       }
@@ -580,7 +583,7 @@
       }
       function syncCamUi() {
         // Vídeo só aparece depois do primeiro frame confirmado; enquanto liga,
-        // ele renderiza por baixo do cenário de treino visível (nunca tela preta).
+        // ele renderiza por baixo do cenário sem câmera visível (nunca tela preta).
         $("cam").style.display = (camOn || camPending) ? "block" : "none";
         $("cam").style.zIndex = camOn ? "1" : "0";
         $("scene").style.display = camOn ? "none" : "block";
@@ -662,26 +665,13 @@
           : gyroTried ? "🧭 Movimento indisponível — mira arrastando o dedo"
           : "🧭 Ativar mira por movimento (giroscópio)";
         $("hint").textContent = gyroOn
-          ? "Vire o celular em pé para direcionar a mira até o alvo. Siga as setas da borda."
+          ? "Vire o celular em pé para direcionar a mira até o jogador. Siga as setas da borda."
           : gyroPending ? "Ativando o sensor de movimento… vire o celular."
-          : "Arraste o dedo na tela para direcionar a mira até o alvo. Siga as setas da borda.";
+          : "Arraste o dedo na tela para direcionar a mira até o jogador. Siga as setas da borda.";
         updateHud();
       }
 
-      /* ---------- Alvos ---------- */
-      function spawnTarget(view) {
-        var roll = Math.random();
-        var kind = roll < 0.12 ? "gold" : roll < 0.3 ? "fast" : roll < 0.42 ? "bomb" : "normal";
-        var near = Math.random() < 0.35;
-        var yawMag = near ? Math.random() * 16 : 14 + Math.random() * 44;
-        var yawOff = (Math.random() < 0.5 ? -1 : 1) * yawMag;
-        return {
-          id: "t" + (nextId++), kind: kind,
-          yaw: view.yaw + yawOff,
-          pitch: clamp(view.pitch + (Math.random() * 2 - 1) * 24, -55, 65),
-          born: Date.now(), ttl: KIND[kind].ttl, el: null
-        };
-      }
+      /* ---------- Jogadores na tela ---------- */
       function project(yaw, pitch, view) {
         var dx = wrap180(yaw - view.yaw), dy = pitch - view.pitch;
         var x = CENTER.x + (Math.tan(clamp(dx, -85, 85) * RAD) / TAN_H) * 50;
@@ -696,23 +686,7 @@
         var drift = Math.sin(now / 1600 + (h % 10)) * 7; // se mexe devagar, como quem anda
         return { yaw: baseYaw + drift, pitch: basePitch + Math.cos(now / 2100 + (h % 7)) * 4 };
       }
-      var targetEls = {}; // id -> element (alvos, setas e jogadores)
-      function makeTargetEl(t) {
-        var st = KIND[t.kind];
-        var btn = document.createElement("button");
-        btn.type = "button"; btn.className = "target pop";
-        btn.style.width = st.size + "px"; btn.style.height = st.size + "px";
-        btn.setAttribute("aria-label", st.label + " valendo " + Math.abs(st.points) + " pontos");
-        var ring = document.createElement("span"); ring.className = "ring";
-        ring.style.borderColor = st.ring; ring.style.background = st.core;
-        var ring2 = document.createElement("span"); ring2.className = "ring2"; ring2.style.borderColor = st.ring;
-        var dot = document.createElement("span"); dot.className = "dot"; dot.style.background = st.ring;
-        btn.appendChild(ring); btn.appendChild(ring2); btn.appendChild(dot);
-        if (t.kind === "bomb") { var x = document.createElement("span"); x.className = "x"; x.textContent = "✕"; btn.appendChild(x); }
-        if (t.kind === "gold") { var pts = document.createElement("span"); pts.className = "pts mono"; pts.textContent = "300"; btn.appendChild(pts); }
-        btn.addEventListener("pointerdown", function (e) { e.preventDefault(); shoot({ type: "target", t: t }); });
-        return btn;
-      }
+      var playerEls = {}; // id -> element (jogadores e setas)
       function makeArrowEl(color) {
         var d = document.createElement("div"); d.className = "arrow"; d.style.color = color;
         var s = document.createElement("span"); s.textContent = "➤"; d.appendChild(s);
@@ -735,8 +709,8 @@
         });
         return btn;
       }
-      function renderTargets() {
-        var layer = $("targets"), view = effView(), now = Date.now();
+      function renderPlayers() {
+        var layer = $("players-layer"), view = effView(), now = Date.now();
         var seen = {};
         locked = null;
         var best = Infinity;
@@ -744,24 +718,6 @@
           if (p.angDist <= ang && p.angDist < best) { best = p.angDist; locked = item; }
         }
         if (screen === "playing") {
-          targets.forEach(function (t) {
-            var st = KIND[t.kind], p = project(t.yaw, t.pitch, view);
-            consider({ type: "target", t: t, proj: p }, st.ang, p);
-            var key = t.id + (p.visible ? "" : "-arrow");
-            seen[key] = true;
-            var el = targetEls[key];
-            if (!el) {
-              el = p.visible ? makeTargetEl(t) : makeArrowEl(st.ring);
-              targetEls[key] = el; layer.appendChild(el);
-            }
-            if (p.visible) {
-              el.style.left = p.x + "%"; el.style.top = p.y + "%";
-              el.firstChild.style.boxShadow = (locked && locked.t === t) ? "0 0 26px " + st.ring : "";
-            } else {
-              el.style.left = clamp(p.x, 7, 93) + "%"; el.style.top = clamp(p.y, 16, 74) + "%";
-              el.firstChild.style.transform = "rotate(" + (Math.atan2(-p.dy, p.dx) / RAD) + "deg)";
-            }
-          });
           Object.keys(players).forEach(function (id) {
             var p = players[id];
             if (p.status === "saiu" || (p.life != null && p.life <= 0)) return;
@@ -769,10 +725,10 @@
             consider({ type: "player", p: p, proj: proj }, 9, proj);
             var key = "pl-" + id + (proj.visible ? "" : "-arrow");
             seen[key] = true;
-            var el = targetEls[key];
+            var el = playerEls[key];
             if (!el) {
               el = proj.visible ? makePlayerEl(p) : makeArrowEl("#38bdf8");
-              targetEls[key] = el; layer.appendChild(el);
+              playerEls[key] = el; layer.appendChild(el);
             }
             if (proj.visible) {
               el.style.left = proj.x + "%"; el.style.top = proj.y + "%";
@@ -788,16 +744,14 @@
             }
           });
         }
-        Object.keys(targetEls).forEach(function (key) {
-          if (!seen[key]) { targetEls[key].remove(); delete targetEls[key]; }
+        Object.keys(playerEls).forEach(function (key) {
+          if (!seen[key]) { playerEls[key].remove(); delete playerEls[key]; }
         });
         // Mira central
         var cross = $("crosshair");
         if (screen === "playing") {
           cross.style.display = "block";
-          var color = !locked ? "#22ff88"
-            : locked.type === "player" ? "#38bdf8"
-            : locked.t.kind === "bomb" ? "#f87171" : "#fbbf24";
+          var color = locked ? "#38bdf8" : "#22ff88";
           cross.className = locked ? "locked" : "";
           cross.querySelectorAll(".tick").forEach(function (t) {
             t.style.background = color; t.style.boxShadow = "0 0 8px " + color;
@@ -806,20 +760,18 @@
           cross.querySelector(".center-dot").style.boxShadow = "0 0 10px " + color;
           var label = $("lock-label");
           label.style.color = color;
-          label.textContent = !locked ? ""
-            : locked.type === "player" ? (locked.p.name || "JOGADOR").toUpperCase() + " NA MIRA!"
-            : locked.t.kind === "bomb" ? "BOMBA NA MIRA!" : "ALVO NA MIRA!";
+          label.textContent = locked ? (locked.p.name || "JOGADOR").toUpperCase() + " NA MIRA!" : "";
         } else cross.style.display = "none";
       }
-      (function loop() { renderTargets(); requestAnimationFrame(loop); })();
+      (function loop() { renderPlayers(); requestAnimationFrame(loop); })();
 
       /* ---------- Jogo ---------- */
       function updateHud() {
         $("hud-score").textContent = score;
         $("hud-time").textContent = (screen === "playing" ? Math.ceil(timeLeft) : GAME_SECONDS) + "s";
         $("hud-time").style.color = (screen === "playing" && timeLeft <= 10) ? "#f87171" : "#fff";
-        $("hud-combo").textContent = "×" + combo;
-        $("hud-mode").textContent = (camOn ? "● CÂMERA AR" : camPending ? "○ TREINO · LIGANDO CÂMERA" : "○ TREINO") + " · MIRA " + (gyroOn ? "MOVIMENTO" : "ARRASTAR");
+        $("hud-players").textContent = 1 + otherPlayers().length;
+        $("hud-mode").textContent = (camOn ? "● CÂMERA AR" : camPending ? "○ SEM CÂMERA · LIGANDO" : "○ SEM CÂMERA") + " · MIRA " + (gyroOn ? "MOVIMENTO" : "ARRASTAR");
         var ammoEl = $("hud-ammo");
         ammoEl.innerHTML = "";
         var full = document.createElement("span"); full.textContent = "▮".repeat(ammo);
@@ -832,9 +784,8 @@
         $("life-fill").style.width = life + "%";
         $("life-fill").style.background = life > 50 ? "#22ff88" : life > 25 ? "#fbbf24" : "#f87171";
         $("life-num").textContent = Date.now() < respawnUntil ? "renascendo…" : life;
-        var cross = locked && locked.type === "player" ? "#38bdf8"
-          : locked && locked.t && locked.t.kind === "bomb" ? "#f87171"
-          : locked ? "#fbbf24" : "#22ff88";
+        syncSoloBanner();
+        var cross = locked ? "#38bdf8" : "#22ff88";
         var shootBtn = $("shoot");
         shootBtn.style.borderColor = cross;
         shootBtn.style.background = cross + "33";
@@ -850,11 +801,6 @@
           beep(440, 0.08, "triangle"); updateHud();
         }, 1100);
       }
-      function gainCombo(base) {
-        combo += 1; bestCombo = Math.max(bestCombo, combo);
-        var mult = 1 + Math.floor(combo / 5) * 0.5;
-        return Math.round(base * mult);
-      }
       function shoot(direct) {
         if (screen !== "playing" || reloading) return;
         if (Date.now() < respawnUntil) { feed("Renascendo… já já você volta.", "#fde68a"); return; }
@@ -862,14 +808,17 @@
         ammo -= 1; shots += 1; beep(1200, 0.05, "sawtooth"); buzz(25);
         var hit = direct || locked;
         if (!hit) {
-          combo = 0; flash("rgba(248,250,252,0.10)"); updateHud(); return;
+          flash("rgba(248,250,252,0.10)");
+          if (otherPlayers().length === 0) feed("👥 Sozinho na sala " + cleanRoom() + " — chame outro jogador com o código.", "#7dd3fc");
+          updateHud(); return;
         }
         var view = effView(), pos;
         if (hit.type === "player") {
           var p = players[hit.p.id] || hit.p;
           var b = playerBearing(p, Date.now()); pos = project(b.yaw, b.pitch, view);
           var willKill = (p.life == null ? 100 : p.life) <= 25;
-          var gained = gainCombo(150) + (willKill ? 250 : 0);
+          var gained = 150 + (willKill ? 250 : 0);
+          if (willKill) kills += 1;
           hits += 1; score += gained;
           if (mqttClient && mqttClient.connected && joinedRoom) {
             mqttClient.publish(topicBase(joinedRoom) + "/hit/" + p.id,
@@ -883,20 +832,6 @@
                         : "🎯 Você acertou " + (p.name || "jogador") + "! +" + gained, "#7dd3fc");
           beep(willKill ? 1560 : 1040, 0.12, "triangle"); buzz(45);
           publishPresence();
-        } else {
-          var t = hit.t, st = KIND[t.kind];
-          pos = project(t.yaw, t.pitch, view);
-          targets = targets.filter(function (x) { return x.id !== t.id; });
-          if (t.kind === "bomb") {
-            score = Math.max(0, score + st.points); combo = 0;
-            flash("rgba(239,68,68,0.35)"); floatText(pos.x, pos.y, "-150", "#f87171");
-            beep(140, 0.25, "sawtooth"); buzz([60, 40, 60]);
-          } else {
-            var g = gainCombo(st.points);
-            hits += 1; score += g;
-            flash("rgba(34,255,136,0.16)"); floatText(pos.x, pos.y, "+" + g, st.ring);
-            beep(t.kind === "gold" ? 1560 : 980, 0.1, "triangle");
-          }
         }
         if (ammo === 0) setTimeout(reload, 350);
         updateHud(); renderRanking();
@@ -904,14 +839,13 @@
       var gameTimer = null;
       function startGame(withCamera) {
         connectRoom();
-        score = 0; hits = 0; shots = 0; combo = 0; bestCombo = 0;
+        score = 0; hits = 0; shots = 0; kills = 0;
         ammo = MAGAZINE; reloading = false; timeLeft = GAME_SECONDS;
         life = 100; respawnUntil = 0;
         // Mira recentrada onde o celular está apontando ao começar.
         var spawnView = { yaw: 0, pitch: 0 };
         if (gyroOn && gyroHasReading) offset = { yaw: -gyroView.yaw, pitch: -gyroView.pitch };
         else if (!gyroPending) { gyroView = { yaw: 0, pitch: 0 }; offset = { yaw: 0, pitch: 0 }; }
-        targets = [spawnTarget(spawnView), spawnTarget(spawnView)];
         screen = "playing";
         $("lobby").style.display = "none"; $("finished").style.display = "none";
         $("controls").style.display = "block"; $("drag").style.display = "block";
@@ -920,17 +854,12 @@
         // Giroscópio vale com ou sem câmera (antes o treino nunca ativava o sensor).
         if (!gyroOn && !gyroPending && !gyroOptOut) enableGyro(spawnView);
         publishPresence("jogando");
-        var others = Object.keys(players).length;
-        feed(others ? "◉ " + others + " jogador(es) na sala viraram alvo ao seu redor. Siga as setas azuis!"
-                    : "Sala " + cleanRoom() + ": envie o link + código para outro jogador virar alvo.", "#86efac");
+        var others = otherPlayers().length;
+        feed(others ? "◉ " + others + " jogador(es) ao seu redor. Siga as setas azuis e ponha na mira!"
+                    : "👥 Você está sozinho na sala " + cleanRoom() + ". Envie o link + código para outro jogador entrar.", "#86efac");
         clearInterval(gameTimer);
         gameTimer = setInterval(function () {
           timeLeft = Math.max(0, Math.round((timeLeft - 0.1) * 10) / 10);
-          var now = Date.now();
-          var before = targets.length;
-          targets = targets.filter(function (t) { return now - t.born < t.ttl; });
-          if (targets.length < before && combo > 0) { /* alvo expirou: mantém combo, só some */ }
-          if (targets.length < 5 && Math.random() < 0.6) targets.push(spawnTarget(effView()));
           updateHud();
           if (timeLeft <= 0) finishGame();
         }, 100);
@@ -938,21 +867,21 @@
       }
       function finishGame() {
         if (screen !== "playing") return;
-        screen = "finished"; targets = [];
+        screen = "finished";
         clearInterval(gameTimer);
         beep(660, 0.18, "triangle");
         setTimeout(function () { beep(880, 0.22, "triangle"); }, 160);
         $("final-score").textContent = score;
         $("stat-hits").textContent = hits + "/" + shots;
         $("stat-acc").textContent = (shots ? Math.round(hits / shots * 100) : 0) + "%";
-        $("stat-combo").textContent = "×" + bestCombo;
+        $("stat-kills").textContent = kills;
         $("controls").style.display = "none"; $("drag").style.display = "none"; camBanner("", false);
         $("finished").style.display = "block";
         publishPresence("terminou");
         updateHud(); renderRanking();
       }
       function toLobby() {
-        screen = "lobby"; targets = [];
+        screen = "lobby";
         clearInterval(gameTimer);
         $("controls").style.display = "none"; $("drag").style.display = "none";
         $("finished").style.display = "none"; $("lobby").style.display = "block"; camBanner("", false);
@@ -991,14 +920,16 @@
         connectRoom(); publishPresence("na sala");
         feed("Você entrou na sala " + cleanRoom() + ".", "#86efac");
       });
-      $("btn-copy-invite").addEventListener("click", function () {
+      function copyInvite() {
         var text = "🎯 Entra no meu jogo AR! Abre o link que vou te mandar, escreve seu nome e entra com o código da sala: "
-          + cleanRoom() + " — você aparece como alvo na minha tela e eu na sua. Quem fizer mais pontos em 60 segundos ganha!";
+          + cleanRoom() + " — você aparece na minha tela e eu na sua, só jogadores. Quem fizer mais pontos em 60 segundos ganha!";
         function done() { feed("📋 Convite copiado! Cole no WhatsApp junto do link desta página.", "#86efac"); }
         if (navigator.clipboard && navigator.clipboard.writeText) {
           navigator.clipboard.writeText(text).then(done).catch(function () { notice("Código da sala: " + cleanRoom()); });
         } else notice("Código da sala: " + cleanRoom());
-      });
+      }
+      $("btn-copy-invite").addEventListener("click", copyInvite);
+      $("btn-copy-invite-game").addEventListener("click", copyInvite);
       roomInput.addEventListener("input", function () {
         roomInput.value = roomInput.value.toUpperCase().replace(/[^A-Z0-9-]/g, "");
         $("code-echo").textContent = cleanRoom();
