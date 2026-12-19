@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- jogo-ar v3: anti tela-preta + só jogadores 2026-12-19 (sem alvos/bomba/combo) -->
+<!-- jogo-ar v3: anti tela-preta + só jogadores + tela vermelha/vibração ao ser atingido 2026-12-19 -->
 <html lang="pt-BR">
   <head>
     <meta charset="utf-8" />
@@ -32,6 +32,10 @@
         linear-gradient(90deg, rgba(34,255,136,.07) 1px, transparent 1px);
         background-size: 44px 44px; }
       #flash { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .35s; z-index: 4; }
+      #hit-overlay { position: absolute; inset: 0; z-index: 12; pointer-events: none; opacity: 0;
+        transition: opacity .45s ease-out;
+        background: radial-gradient(ellipse at center, rgba(220,38,38,.28) 0%, rgba(185,28,28,.62) 72%, rgba(127,29,29,.88) 100%);
+        box-shadow: inset 0 0 90px 34px rgba(153,27,27,.85); }
       #drag { position: absolute; inset: 0; z-index: 5; touch-action: none; display: none; }
       #players-layer { position: absolute; inset: 0; z-index: 10; pointer-events: none; }
       .arrow { position: absolute; width: 36px; height: 36px; transform: translate(-50%,-50%); border-radius: 50%;
@@ -150,6 +154,7 @@
         <div class="ground"></div><div class="grid"></div>
       </div>
       <div id="flash" aria-hidden="true"></div>
+      <div id="hit-overlay" aria-hidden="true"></div>
       <div id="drag" aria-hidden="true"></div>
       <div id="players-layer"></div>
 
@@ -313,9 +318,21 @@
         } catch (e) { /* sem som neste aparelho */ }
       }
       function buzz(p) { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} }
-      function flash(color) {
+      function flash(color, holdMs) {
         var f = $("flash"); f.style.background = color; f.style.opacity = "1";
-        setTimeout(function () { f.style.opacity = "0"; }, 60);
+        setTimeout(function () { f.style.opacity = "0"; }, holdMs || 60);
+      }
+      var hitOverlayTimer = null;
+      function showHitOverlay(killed) {
+        // Jogador atingido: tela vermelha bem visível + vibração (silencioso se não suportar).
+        var o = $("hit-overlay");
+        o.style.transition = "none"; o.style.opacity = killed ? "1" : "0.85";
+        void o.offsetWidth; // força aplicar antes de animar a saída
+        o.style.transition = "opacity .45s ease-out";
+        clearTimeout(hitOverlayTimer);
+        hitOverlayTimer = setTimeout(function () { o.style.opacity = "0"; }, killed ? 650 : 380);
+        flash(killed ? "rgba(220,38,38,0.55)" : "rgba(239,68,68,0.42)", killed ? 500 : 300);
+        buzz(killed ? [220, 80, 220, 80, 320] : [140, 60, 140]);
       }
       function feed(msg, color) {
         var box = $("feed"), item = document.createElement("div");
@@ -401,7 +418,7 @@
         if (screen !== "playing" || Date.now() < respawnUntil) return;
         var dmg = clamp(Number(data.dmg) || 25, 1, 100);
         life = Math.max(0, life - dmg);
-        flash("rgba(239,68,68,0.4)"); beep(160, 0.22, "sawtooth"); buzz([70, 40, 70]);
+        showHitOverlay(life <= 0); beep(160, 0.22, "sawtooth");
         if (life <= 0) {
           feed("💥 " + (data.fromName || "Um jogador") + " zerou sua vida! Renascendo…", "#fca5a5");
           respawnUntil = Date.now() + 3000;
