@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- jogo-ar v4: gravar p/ redes (9:16) + tela dividida 2 jogadores (WebRTC) 2026-12-20 -->
+<!-- jogo-ar v5: modo solo drones + setas vermelhas + ondas; v4 gravar/tela dividida 2026-12-20 -->
 <html lang="pt-BR">
   <head>
     <meta charset="utf-8" />
@@ -48,6 +48,16 @@
         background: rgba(0,0,0,.65); color: #bae6fd; font-size: 12px; font-weight: 800; padding: 2px 8px; border-radius: 999px; max-width: 130px; overflow: hidden; text-overflow: ellipsis; }
       .player-target .lifebar { position: absolute; bottom: -14px; left: 6px; right: 6px; height: 8px; border-radius: 999px; background: rgba(0,0,0,.65); overflow: hidden; }
       .player-target .lifebar i { display: block; height: 100%; background: #22ff88; border-radius: 999px; }
+      .drone-target { position: absolute; transform: translate(-50%,-50%); border: 0; background: none; padding: 0; pointer-events: auto; min-height: 0; width: 84px; height: 84px; }
+      .drone-target .body { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); width: 44px; height: 30px;
+        border-radius: 50%; border: 3px solid #f87171; background: rgba(69,10,10,.9); display: flex; align-items: center; justify-content: center;
+        font-size: 17px; font-weight: 900; color: #fecaca; box-shadow: 0 0 18px rgba(248,113,113,.65); }
+      .drone-target .rotor { position: absolute; top: 12px; width: 34px; height: 5px; border-radius: 999px; background: rgba(254,202,202,.9); }
+      .drone-target .rotor.l { left: 0; transform: rotate(-14deg); }
+      .drone-target .rotor.r { right: 0; transform: rotate(14deg); }
+      .drone-target .dname { position: absolute; top: -22px; left: 50%; transform: translateX(-50%); white-space: nowrap;
+        background: rgba(69,10,10,.8); color: #fecaca; font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 999px; }
+      .arrow.danger { border: 2px solid rgba(248,113,113,.8); animation: lockPulse .5s ease-in-out infinite; }
       .float { position: absolute; z-index: 30; font-size: 24px; font-weight: 900; pointer-events: none;
         transform: translate(-50%,-50%); animation: floatUp .72s ease-out forwards; text-shadow: 0 2px 8px rgba(0,0,0,.7); }
       @keyframes floatUp { to { transform: translate(-50%,-160%); opacity: 0; } }
@@ -188,7 +198,7 @@
         <div class="hud-row mono">
           <div class="hud-box"><div class="k">PONTOS</div><div class="v green" id="hud-score">0</div></div>
           <div class="hud-box" style="text-align:center"><div class="k">TEMPO</div><div class="v" id="hud-time">60s</div></div>
-          <div class="hud-box" style="text-align:right"><div class="k">JOGADORES</div><div class="v" style="color:#67e8f9" id="hud-players">1</div></div>
+          <div class="hud-box" style="text-align:right"><div class="k" id="hud-players-k">JOGADORES</div><div class="v" style="color:#67e8f9" id="hud-players">1</div></div>
         </div>
         <div class="hud-row mono" style="margin-top:8px;align-items:center">
           <span class="pill" id="hud-mode">○ SEM CÂMERA · MIRA ARRASTAR</span>
@@ -226,8 +236,9 @@
       <main class="panel-wrap" id="lobby">
         <section class="panel">
           <h1>Missão AR <span class="green">gilmroliveira</span></h1>
-          <p class="sub">A câmera do celular vira o cenário. Só há jogadores: quem entrar na sua sala
-            aparece ao seu redor com nome e vida — vire o celular, ponha ele na mira central e atire.</p>
+          <p class="sub">A câmera do celular vira o cenário. Escolha o modo: <strong>SOLO</strong> contra drones
+            que surgem ao seu redor (setas vermelhas mostram de onde vêm) ou <strong>DUELO</strong> contra quem
+            entrar na sua sala. Vire o celular, ponha o alvo na mira central e atire.</p>
 
           <div class="fields">
             <div>
@@ -246,9 +257,10 @@
 
           <p id="notice" role="status"></p>
 
-          <button type="button" class="btn-main" id="btn-start-cam">📷 Iniciar com câmera AR</button>
+          <button type="button" class="btn-main" id="btn-start-solo">🛸 SOLO — drones na câmera AR</button>
+          <button type="button" class="btn-main mt8" id="btn-start-cam" style="background:#38bdf8;box-shadow:0 0 24px rgba(56,189,248,.35)">⚔ DUELO — sala com outro jogador</button>
           <div class="btn-row">
-            <button type="button" class="btn-ghost" id="btn-start-train">Jogar sem câmera</button>
+            <button type="button" class="btn-ghost" id="btn-start-train">Solo sem câmera</button>
             <button type="button" class="btn-ghost" id="btn-join">Entrar só na sala</button>
           </div>
           <button type="button" class="btn-ghost mt8" id="btn-copy-invite">📋 Copiar convite com o código</button>
@@ -263,7 +275,8 @@
             <li>🎯 A mira fica no meio da tela: vire o celular (ou arraste o dedo) até o jogador entrar nela; ela fica azul com o nome dele quando está na mira.</li>
             <li>➤ Setas azuis na borda mostram para onde virar quando o jogador está fora da vista.</li>
             <li><span style="color:#38bdf8">◉ Jogador da sala</span> aparece ao seu redor com nome e vida: cada acerto tira 25 de vida e vale 150 pts. Zerar a vida dele vale +250.</li>
-            <li>👥 Sem outro jogador na sala não há quem acertar: envie o link + código para alguém entrar.</li>
+            <li>🛸 <strong>Solo:</strong> drones surgem ao redor em ondas cada vez mais rápidas. Setas <span style="color:#f87171">vermelhas</span> na borda mostram de onde eles vêm; se um drone ficar muito tempo sem ser derrubado, ele atira em você (−10 de vida). Cada drone vale 100 pts.</li>
+            <li>👥 No duelo, sem outro jogador na sala não há quem acertar: envie o link + código para alguém entrar.</li>
             <li>Munição: 12 tiros por pente. Se sua vida zerar, você renasce em 3 segundos.</li>
           </ul>
 
@@ -324,6 +337,9 @@
       var score = 0, hits = 0, shots = 0, kills = 0;
       var ammo = MAGAZINE, reloading = false, timeLeft = GAME_SECONDS;
       var life = 100, respawnUntil = 0;
+      var gameMode = "duelo"; // solo | duelo
+      var drones = [], droneSeq = 0, droneKills = 0, wave = 1, lastSpawn = 0;
+      var gameSeq = 0, lastDroneDamage = 0;
       var players = {}; // id -> presence payload (+seenAt)
       var joinedRoom = null, mqttClient = null, connState = "connecting";
       var audioCtx = null, drag = null, locked = null;
@@ -398,7 +414,7 @@
       function presencePayload(status) {
         return JSON.stringify({
           id: myId, name: myName(), score: score, hits: hits, shots: shots,
-          life: life, split: (typeof splitOn !== "undefined" && splitOn), status: status || (screen === "playing" ? "jogando" : screen === "finished" ? "terminou" : "na sala"),
+          life: life, mode: gameMode, split: (typeof splitOn !== "undefined" && splitOn), status: status || (screen === "playing" ? "jogando" : screen === "finished" ? "terminou" : "na sala"),
           ts: Date.now()
         });
       }
@@ -456,14 +472,15 @@
         renderRanking();
       }
       function onHitReceived(data) {
-        if (screen !== "playing" || Date.now() < respawnUntil) return;
+        if (screen !== "playing" || gameMode !== "duelo" || Date.now() < respawnUntil) return;
         var dmg = clamp(Number(data.dmg) || 25, 1, 100);
         life = Math.max(0, life - dmg);
         showHitOverlay(life <= 0); beep(160, 0.22, "sawtooth");
         if (life <= 0) {
           feed("💥 " + (data.fromName || "Um jogador") + " zerou sua vida! Renascendo…", "#fca5a5");
           respawnUntil = Date.now() + 3000;
-          setTimeout(function () { life = 100; publishPresence(); updateHud(); feed("❤ Você renasceu com vida cheia.", "#86efac"); }, 3000);
+          var seqHit = gameSeq;
+          setTimeout(function () { if (seqHit !== gameSeq) return; life = 100; publishPresence(); updateHud(); feed("❤ Você renasceu com vida cheia.", "#86efac"); }, 3000);
         } else {
           feed("🎯 " + (data.fromName || "Um jogador") + " te acertou! Vida: " + life, "#fca5a5");
         }
@@ -491,12 +508,17 @@
         list.sort(function (a, b) { return (b.score || 0) - (a.score || 0); });
         return list;
       }
+      function activeOpponents() {
+        return otherPlayers().filter(function (p) {
+          return p.status === "jogando" && (p.mode == null || p.mode === "duelo");
+        });
+      }
       function otherPlayers() {
         return Object.keys(players).map(function (id) { return players[id]; })
           .filter(function (p) { return p.status !== "saiu"; });
       }
       function syncSoloBanner() {
-        var solo = screen === "playing" && otherPlayers().length === 0;
+        var solo = screen === "playing" && gameMode === "duelo" && activeOpponents().length === 0;
         $("solo-banner").style.display = solo ? "block" : "none";
         if (solo) $("solo-text").innerHTML = "👥 Você está sozinho na sala <span class=\"code mono\">" + cleanRoom() +
           "</span>.<br>Envie o link desta página + esse código para outro jogador — ele aparece aqui com nome e vida para você mirar. Sem outro jogador, não há quem acertar.";
@@ -533,7 +555,7 @@
         renderRankingInto($("rank-body"));
         renderRankingInto($("rank-body-final"));
         var mini = $("mini-rank"), list = playerList();
-        if (screen === "playing" && list.length > 1) {
+        if (screen === "playing" && gameMode === "duelo" && list.length > 1) {
           mini.style.display = "block"; mini.innerHTML = "";
           list.slice(0, 3).forEach(function (p, i) {
             var row = document.createElement("div");
@@ -767,6 +789,56 @@
         });
         return btn;
       }
+      function droneBearing(d, now) {
+        return { yaw: d.yaw + Math.sin(now / 900 + d.phase) * 6,
+                 pitch: d.pitch + Math.cos(now / 700 + d.phase) * 5 };
+      }
+      function spawnDrone(now) {
+        droneSeq += 1;
+        var view = effView();
+        // Surge ao redor, muitas vezes fora da vista: a seta vermelha guia o giro.
+        var off = (Math.random() < 0.55 ? (Math.random() * 70 - 35) : (60 + Math.random() * 110) * (Math.random() < 0.5 ? -1 : 1));
+        drones.push({ id: "d" + droneSeq, yaw: wrap180(view.yaw + off),
+          pitch: -2 + Math.random() * 34, phase: Math.random() * 6.28,
+          born: now, hp: wave >= 3 && Math.random() < 0.35 ? 2 : 1, shotAt: 0 });
+        beep(520, 0.07, "square");
+      }
+      function tickDrones(now) {
+        if (gameMode !== "solo" || screen !== "playing") return;
+        var maxAlive = Math.min(2 + wave, 6);
+        var interval = Math.max(1100, 2400 - wave * 260);
+        if (drones.length < maxAlive && now - lastSpawn > interval) { lastSpawn = now; spawnDrone(now); }
+        drones.slice().forEach(function (d) {
+          var age = now - d.born;
+          if (age > 5000 && !d.warned) { d.warned = true; beep(980, 0.09, "square");
+            setTimeout(function () { beep(980, 0.09, "square"); }, 160);
+            feed("⚠ Drone prestes a atirar — siga a seta vermelha!", "#fde68a"); }
+          // Drone esquecido atira: pressão para girar e procurar, como no reel.
+          if (age > 6500 && now - d.shotAt > 3500 && now - lastDroneDamage > 1600 && Date.now() >= respawnUntil) {
+            d.shotAt = now; lastDroneDamage = now; life = Math.max(0, life - 10);
+            showHitOverlay(false); buzz([60, 40, 60]); beep(180, 0.14, "sawtooth");
+            feed("🛸 Um drone acertou você! −10 de vida. Siga a seta vermelha!", "#fca5a5");
+            if (life <= 0) { respawnUntil = Date.now() + 3000; feed("💥 Vida zerada! Renascendo em 3s…", "#f87171");
+              drones.forEach(function (x) { x.shotAt = Date.now(); x.born = Date.now() - 3000; x.warned = false; });
+              var seqDrone = gameSeq;
+              setTimeout(function () { if (seqDrone === gameSeq) { life = 100; updateHud(); } }, 3000); }
+            updateHud();
+          }
+          if (age > 16000) drones = drones.filter(function (x) { return x.id !== d.id; });
+        });
+      }
+      function makeDroneEl(d) {
+        var btn = document.createElement("button");
+        btn.type = "button"; btn.className = "drone-target pop";
+        btn.setAttribute("aria-label", "Drone");
+        btn.innerHTML = '<span class="dname">DRONE</span><span class="rotor l"></span><span class="rotor r"></span><span class="body">◉</span>';
+        btn.addEventListener("pointerdown", function (e) {
+          e.preventDefault();
+          var cur = drones.filter(function (x) { return x.id === d.id; })[0];
+          if (cur) shoot({ type: "drone", d: cur });
+        });
+        return btn;
+      }
       function renderPlayers() {
         var layer = $("players-layer"), view = effView(), now = Date.now();
         var seen = {};
@@ -776,9 +848,9 @@
           if (p.angDist <= ang && p.angDist < best) { best = p.angDist; locked = item; }
         }
         if (screen === "playing") {
-          Object.keys(players).forEach(function (id) {
+          if (gameMode === "duelo") Object.keys(players).forEach(function (id) {
             var p = players[id];
-            if (p.status === "saiu" || (p.life != null && p.life <= 0)) return;
+            if (p.status !== "jogando" || (p.mode != null && p.mode !== "duelo") || (p.life != null && p.life <= 0)) return;
             var b = playerBearing(p, now), proj = project(b.yaw, b.pitch, view);
             consider({ type: "player", p: p, proj: proj }, 9, proj);
             var key = "pl-" + id + (proj.visible ? "" : "-arrow");
@@ -801,6 +873,32 @@
               el.firstChild.style.transform = "rotate(" + (Math.atan2(-proj.dy, proj.dx) / RAD) + "deg)";
             }
           });
+          if (gameMode === "solo") {
+            tickDrones(now);
+            drones.forEach(function (d) {
+              var b = droneBearing(d, now), proj = project(b.yaw, b.pitch, view);
+              consider({ type: "drone", d: d, proj: proj }, 9, proj);
+              var key = "dr-" + d.id + (proj.visible ? "" : "-arrow");
+              seen[key] = true;
+              var el = playerEls[key];
+              if (!el) {
+                el = proj.visible ? makeDroneEl(d) : makeArrowEl("#f87171");
+                if (!proj.visible) el.className = "arrow danger";
+                playerEls[key] = el; layer.appendChild(el);
+              }
+              if (proj.visible) {
+                el.style.left = proj.x + "%"; el.style.top = proj.y + "%";
+                var sc = 1 + Math.sin(now / 300 + d.phase) * 0.06;
+                el.style.transform = "translate(-50%,-50%) scale(" + sc + ")";
+                el.querySelector(".body").style.boxShadow =
+                  (locked && locked.d && locked.d.id === d.id) ? "0 0 30px #f87171" : "0 0 18px rgba(248,113,113,.65)";
+                el.querySelector(".dname").textContent = d.hp > 1 ? "DRONE ❤❤" : "DRONE";
+              } else {
+                el.style.left = clamp(proj.x, 7, 93) + "%"; el.style.top = clamp(proj.y, 16, 74) + "%";
+                el.firstChild.style.transform = "rotate(" + (Math.atan2(-proj.dy, proj.dx) / RAD) + "deg)";
+              }
+            });
+          }
         }
         Object.keys(playerEls).forEach(function (key) {
           if (!seen[key]) { playerEls[key].remove(); delete playerEls[key]; }
@@ -809,7 +907,7 @@
         var cross = $("crosshair");
         if (screen === "playing") {
           cross.style.display = "block";
-          var color = locked ? "#38bdf8" : "#22ff88";
+          var color = locked ? (locked.type === "drone" ? "#f87171" : "#38bdf8") : "#22ff88";
           cross.className = locked ? "locked" : "";
           cross.querySelectorAll(".tick").forEach(function (t) {
             t.style.background = color; t.style.boxShadow = "0 0 8px " + color;
@@ -818,7 +916,7 @@
           cross.querySelector(".center-dot").style.boxShadow = "0 0 10px " + color;
           var label = $("lock-label");
           label.style.color = color;
-          label.textContent = locked ? (locked.p.name || "JOGADOR").toUpperCase() + " NA MIRA!" : "";
+          label.textContent = locked ? (locked.type === "drone" ? "DRONE NA MIRA!" : (locked.p.name || "JOGADOR").toUpperCase() + " NA MIRA!") : "";
         } else cross.style.display = "none";
       }
       (function loop() { renderPlayers(); requestAnimationFrame(loop); })();
@@ -828,7 +926,11 @@
         $("hud-score").textContent = score;
         $("hud-time").textContent = (screen === "playing" ? Math.ceil(timeLeft) : GAME_SECONDS) + "s";
         $("hud-time").style.color = (screen === "playing" && timeLeft <= 10) ? "#f87171" : "#fff";
-        $("hud-players").textContent = 1 + otherPlayers().length;
+        $("hud-players-k").textContent = gameMode === "solo" ? "DRONES · ONDA " + wave : "JOGADORES";
+        $("hud-players").textContent = gameMode === "solo" ? drones.length + "🛸" : 1 + activeOpponents().length;
+        $("hint").textContent = gameMode === "solo"
+          ? "Vire o celular ou arraste o dedo. Siga as setas vermelhas até o drone entrar na mira."
+          : "Arraste o dedo na tela para direcionar a mira até o jogador. Siga as setas da borda.";
         $("hud-mode").textContent = (camOn ? "● CÂMERA AR" : camPending ? "○ SEM CÂMERA · LIGANDO" : "○ SEM CÂMERA") + " · MIRA " + (gyroOn ? "MOVIMENTO" : "ARRASTAR");
         var ammoEl = $("hud-ammo");
         ammoEl.innerHTML = "";
@@ -854,7 +956,9 @@
         if (reloading || ammo === MAGAZINE || screen !== "playing") return;
         reloading = true; $("btn-reload").textContent = "RECARREGANDO…"; $("btn-reload").disabled = true;
         beep(220, 0.08, "triangle");
+        var seqReload = gameSeq;
         setTimeout(function () {
+          if (seqReload !== gameSeq) return;
           ammo = MAGAZINE; reloading = false;
           $("btn-reload").textContent = "↻ Recarregar"; $("btn-reload").disabled = false;
           beep(440, 0.08, "triangle"); updateHud();
@@ -864,11 +968,18 @@
         if (screen !== "playing" || reloading) return;
         if (Date.now() < respawnUntil) { feed("Renascendo… já já você volta.", "#fde68a"); return; }
         if (ammo <= 0) { reload(); return; }
-        ammo -= 1; shots += 1; beep(1200, 0.05, "sawtooth"); buzz(25);
         var hit = direct || locked;
+        // Revalida o alvo: sem farm em alvo já zerado/removido ou fora do modo.
+        if (hit && hit.type === "player") {
+          var curP = players[hit.p.id];
+          if (gameMode !== "duelo" || !curP || curP.status !== "jogando" || (curP.life != null && curP.life <= 0)) hit = null;
+        }
+        if (hit && hit.type === "drone" && !drones.some(function (x) { return x.id === hit.d.id; })) hit = null;
+        locked = null;
+        ammo -= 1; shots += 1; beep(1200, 0.05, "sawtooth"); buzz(25);
         if (!hit) {
           flash("rgba(248,250,252,0.10)");
-          if (otherPlayers().length === 0) feed("👥 Sozinho na sala " + cleanRoom() + " — chame outro jogador com o código.", "#7dd3fc");
+          if (gameMode === "duelo" && activeOpponents().length === 0) feed("👥 Sozinho na sala " + cleanRoom() + " — chame outro jogador com o código.", "#7dd3fc");
           updateHud(); return;
         }
         var view = effView(), pos;
@@ -891,12 +1002,38 @@
                         : "🎯 Você acertou " + (p.name || "jogador") + "! +" + gained, "#7dd3fc");
           beep(willKill ? 1560 : 1040, 0.12, "triangle"); buzz(45);
           publishPresence();
+        } else if (hit.type === "drone") {
+          var d = drones.filter(function (x) { return x.id === hit.d.id; })[0];
+          if (d) {
+            var db = droneBearing(d, Date.now()); pos = project(db.yaw, db.pitch, view);
+            d.hp -= 1; hits += 1;
+            if (d.hp <= 0) {
+              drones = drones.filter(function (x) { return x.id !== d.id; });
+              droneKills += 1; kills += 1;
+              var bonus = droneKills % 5 === 0 ? 150 : 0;
+              score += 100 + bonus;
+              flash("rgba(248,113,113,0.25)");
+              floatText(pos.x, pos.y, "+" + (100 + bonus), "#f87171");
+              feed("💥 Drone derrubado! +" + (100 + bonus) + (bonus ? " (bônus de sequência)" : ""), "#fca5a5");
+              beep(1560, 0.12, "triangle"); buzz(45);
+              var newWave = 1 + Math.floor(droneKills / 6);
+              if (newWave > wave) { wave = newWave; feed("🌊 Onda " + wave + "! Drones mais rápidos.", "#fde68a"); beep(880, 0.2, "triangle"); }
+            } else {
+              score += 50; floatText(pos.x, pos.y, "+50", "#fca5a5");
+              feed("🎯 Drone atingido! Falta 1 tiro.", "#fca5a5");
+              beep(1040, 0.1, "triangle"); buzz(35);
+            }
+          }
         }
         if (ammo === 0) setTimeout(reload, 350);
         updateHud(); renderRanking();
       }
       var gameTimer = null;
-      function startGame(withCamera) {
+      function startGame(withCamera, mode) {
+        gameMode = mode || "duelo"; gameSeq += 1;
+        drones = []; droneKills = 0; wave = 1; lastSpawn = Date.now() - 1400; lastDroneDamage = 0;
+        $("btn-reload").textContent = "↻ Recarregar"; $("btn-reload").disabled = false;
+        $("btn-split").style.display = gameMode === "solo" ? "none" : "";
         connectRoom();
         score = 0; hits = 0; shots = 0; kills = 0;
         ammo = MAGAZINE; reloading = false; timeLeft = GAME_SECONDS;
@@ -913,8 +1050,9 @@
         // Giroscópio vale com ou sem câmera (antes o treino nunca ativava o sensor).
         if (!gyroOn && !gyroPending && !gyroOptOut) enableGyro(spawnView);
         publishPresence("jogando");
-        var others = otherPlayers().length;
-        feed(others ? "◉ " + others + " jogador(es) ao seu redor. Siga as setas azuis e ponha na mira!"
+        var others = activeOpponents().length;
+        if (gameMode === "solo") feed("🛸 Modo SOLO: drones surgindo ao redor. Siga as setas vermelhas!", "#fca5a5");
+        else feed(others ? "◉ " + others + " jogador(es) ao seu redor. Siga as setas azuis e ponha na mira!"
                     : "👥 Você está sozinho na sala " + cleanRoom() + ". Envie o link + código para outro jogador entrar.", "#86efac");
         clearInterval(gameTimer);
         gameTimer = setInterval(function () {
@@ -926,11 +1064,14 @@
       }
       function finishGame() {
         if (screen !== "playing") return;
-        screen = "finished";
+        screen = "finished"; gameSeq += 1;
+        if (typeof recording !== "undefined" && recording) stopRecord();
         clearInterval(gameTimer);
         beep(660, 0.18, "triangle");
         setTimeout(function () { beep(880, 0.22, "triangle"); }, 160);
         $("final-score").textContent = score;
+        document.querySelector("#finished .mono.small").textContent =
+          gameMode === "solo" ? ("🏆 FIM DA MISSÃO SOLO · " + droneKills + " drones · onda " + wave) : "FIM DA MISSÃO";
         $("stat-hits").textContent = hits + "/" + shots;
         $("stat-acc").textContent = (shots ? Math.round(hits / shots * 100) : 0) + "%";
         $("stat-kills").textContent = kills;
@@ -941,7 +1082,9 @@
       }
       function toLobby() {
         if (typeof recording !== "undefined" && recording) stopRecord();
-        screen = "lobby";
+        if (typeof splitOn !== "undefined" && splitOn) toggleSplit();
+        stopCamera();
+        screen = "lobby"; gameSeq += 1;
         clearInterval(gameTimer);
         $("controls").style.display = "none"; $("drag").style.display = "none";
         $("finished").style.display = "none"; $("lobby").style.display = "block"; camBanner("", false);
@@ -958,7 +1101,7 @@
          visão se o jogador ativar o modo nele. Na gravação dividida, a visão
          de quem grava vai em cima e a do jogador 2 embaixo. */
       var recCanvas = null, recCtx = null, canvasStream = null, canvasLoopOn = false;
-      var recording = false, recorder = null, recChunks = [], recStartedAt = 0, recTimer = null, recMime = "", recFile = null, recUrl = null, micStream = null, recAudioDest = null;
+      var recording = false, recPending = false, recLimitTimer = null, recorder = null, recChunks = [], recStartedAt = 0, recTimer = null, recMime = "", recFile = null, recUrl = null, micStream = null, recAudioDest = null;
       var splitOn = false, pc = null, peerId = null, peerName = "", remoteStream = null, iceQueue = [], hitFlashUntil = 0, hitFlashKilled = false, feedLog = [];
 
       function ensureCanvas() {
@@ -1020,7 +1163,7 @@
         // Jogadores ao redor (só na minha visão; a do jogador 2 já vem pronta dele)
         if (mine && screen === "playing") {
           var view = effView(), now = Date.now();
-          otherPlayers().forEach(function (p) {
+          if (gameMode === "duelo") activeOpponents().forEach(function (p) {
             if (p.life != null && p.life <= 0) return;
             var b = playerBearing(p, now), proj = project(b.yaw, b.pitch, view);
             if (proj.visible) {
@@ -1044,8 +1187,29 @@
               ctx.restore();
             }
           });
+          if (gameMode === "solo") drones.forEach(function (d) {
+            var b = droneBearing(d, now), proj = project(b.yaw, b.pitch, view);
+            if (proj.visible) {
+              var px = x0 + proj.x / 100 * w, py = y0 + proj.y / 100 * h;
+              ctx.strokeStyle = "rgba(254,202,202,.95)"; ctx.lineWidth = 7; ctx.lineCap = "round";
+              ctx.beginPath(); ctx.moveTo(px - 52, py - 34); ctx.lineTo(px - 14, py - 22);
+              ctx.moveTo(px + 14, py - 22); ctx.lineTo(px + 52, py - 34); ctx.stroke();
+              ctx.beginPath(); ctx.ellipse(px, py, 38, 26, 0, 0, 7);
+              ctx.fillStyle = "rgba(69,10,10,.92)"; ctx.fill();
+              ctx.lineWidth = 5; ctx.strokeStyle = "#f87171"; ctx.stroke();
+              ctx.fillStyle = "#fecaca"; ctx.font = "900 30px system-ui, sans-serif";
+              ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("◉", px, py + 1);
+              pill(ctx, px, py - 62, d.hp > 1 ? "DRONE ❤❤" : "DRONE", "rgba(69,10,10,.85)", "#fecaca", "center");
+            } else {
+              var ax = x0 + clamp(proj.x, 7, 93) / 100 * w, ay = y0 + clamp(proj.y, 16, 74) / 100 * h;
+              ctx.save(); ctx.translate(ax, ay); ctx.rotate(Math.atan2(-proj.dy, proj.dx));
+              ctx.fillStyle = "#f87171"; ctx.font = "900 44px system-ui, sans-serif";
+              ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("➤", 0, 0);
+              ctx.restore();
+            }
+          });
           // Mira central
-          var cx = x0 + w / 2, cy = y0 + h * 0.46, color = locked ? "#38bdf8" : "#22ff88";
+          var cx = x0 + w / 2, cy = y0 + h * 0.46, color = locked ? (locked.type === "drone" ? "#f87171" : "#38bdf8") : "#22ff88";
           ctx.strokeStyle = color; ctx.lineWidth = 4; ctx.shadowColor = color; ctx.shadowBlur = 10;
           [[0, -52, 0, -26], [0, 26, 0, 52], [-52, 0, -26, 0], [26, 0, 52, 0]].forEach(function (t) {
             ctx.beginPath(); ctx.moveTo(cx + t[0], cy + t[1]); ctx.lineTo(cx + t[2], cy + t[3]); ctx.stroke();
@@ -1053,11 +1217,12 @@
           ctx.beginPath(); ctx.arc(cx, cy, 34, 0, 7); ctx.lineWidth = 2; ctx.stroke();
           ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(cx, cy, 5, 0, 7); ctx.fill();
           ctx.shadowBlur = 0;
-          if (locked) pill(ctx, cx, cy + 62, (locked.p.name || "JOGADOR").toUpperCase() + " NA MIRA!", "rgba(0,0,0,.65)", color, "center");
+          if (locked) pill(ctx, cx, cy + 62, locked.type === "drone" ? "DRONE NA MIRA!" : (locked.p.name || "JOGADOR").toUpperCase() + " NA MIRA!", "rgba(0,0,0,.65)", color, "center");
         }
         // HUD
         ctx.textBaseline = "middle";
-        var boxes = [["PONTOS", String(score), "#22ff88"], ["TEMPO", Math.ceil(timeLeft) + "s", timeLeft <= 10 && screen === "playing" ? "#f87171" : "#fff"], ["JOGADORES", String(1 + otherPlayers().length), "#67e8f9"]];
+        var boxes = [["PONTOS", String(score), "#22ff88"], ["TEMPO", Math.ceil(timeLeft) + "s", timeLeft <= 10 && screen === "playing" ? "#f87171" : "#fff"],
+          gameMode === "solo" ? ["DRONES · ONDA " + wave, String(drones.length), "#f87171"] : ["JOGADORES", String(1 + activeOpponents().length), "#67e8f9"]];
         boxes.forEach(function (b, i) {
           var bx = x0 + 16 + i * ((w - 32) / 3), bw = (w - 32) / 3 - 10;
           ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.beginPath(); ctx.roundRect(bx, y0 + 16, bw, 76, 16); ctx.fill();
@@ -1135,16 +1300,23 @@
       }
       function toggleRecord() {
         if (recording) { stopRecord(); return; }
+        if (recPending || screen !== "playing") return;
+        recPending = true;
         ensureCanvas();
         if (!recCanvas.captureStream || typeof MediaRecorder === "undefined") {
           feed("Este navegador não grava vídeo por aqui. Use a gravação de tela do celular ou abra no Chrome atualizado.", "#fde68a");
-          return;
+          recPending = false; return;
         }
         var mime = pickMime();
-        if (mime === null) { feed("Gravação não suportada neste navegador — use a gravação de tela do celular.", "#fde68a"); return; }
+        if (mime === null) { feed("Gravação não suportada neste navegador — use a gravação de tela do celular.", "#fde68a"); recPending = false; return; }
         recMime = mime;
         $("btn-record").textContent = "Preparando gravação…";
         var begin = function (extraTracks) {
+          recPending = false;
+          if (screen !== "playing") {
+            if (micStream) { micStream.getTracks().forEach(function (t) { t.stop(); }); micStream = null; }
+            syncRecordBtn(); return;
+          }
           try {
             var tracks = recCanvas.captureStream(30).getVideoTracks();
             // Sons do jogo entram na gravação.
@@ -1164,11 +1336,12 @@
             recorder.start(250);
             syncRecordBtn();
             recTimer = setInterval(syncRecordBtn, 500);
-            setTimeout(function () { if (recording) { feed("Gravação parou no limite de 90s — compartilhe ou baixe.", "#fde68a"); stopRecord(); } }, 90000);
+            clearTimeout(recLimitTimer);
+            recLimitTimer = setTimeout(function () { if (recording) { feed("Gravação parou no limite de 90s — compartilhe ou baixe.", "#fde68a"); stopRecord(); } }, 90000);
             feed(splitOn ? "🔴 Gravando tela dividida p/ redes (você em cima, jogador 2 embaixo). Toque de novo para parar."
                          : "🔴 Gravando p/ redes em vertical 9:16. Toque de novo para parar e compartilhar.", "#fca5a5");
           } catch (e) {
-            recording = false; syncRecordBtn();
+            recording = false; recPending = false; syncRecordBtn();
             feed("Não consegui iniciar a gravação neste aparelho — use a gravação de tela do celular.", "#fde68a");
           }
         };
@@ -1183,7 +1356,7 @@
       function stopRecord() {
         if (!recording) return;
         recording = false;
-        clearInterval(recTimer);
+        clearInterval(recTimer); clearTimeout(recLimitTimer);
         if (micStream) { micStream.getTracks().forEach(function (t) { t.stop(); }); micStream = null; }
         try { if (recorder && recorder.state !== "inactive") recorder.stop(); } catch (e) { finalizeRecord(); }
         syncRecordBtn();
@@ -1363,9 +1536,10 @@
         $("rec-modal").style.display = "none";
         var pv = $("rec-preview"); try { pv.pause(); } catch (e) {}
       });
-      $("btn-start-cam").addEventListener("click", function () { startGame(true); });
-      $("btn-start-train").addEventListener("click", function () { startGame(false); });
-      $("btn-again").addEventListener("click", function () { startGame(camOn); });
+      $("btn-start-solo").addEventListener("click", function () { startGame(true, "solo"); });
+      $("btn-start-cam").addEventListener("click", function () { startGame(true, "duelo"); });
+      $("btn-start-train").addEventListener("click", function () { startGame(false, "solo"); });
+      $("btn-again").addEventListener("click", function () { startGame(camOn, gameMode); });
       $("btn-back").addEventListener("click", toLobby);
       $("btn-join").addEventListener("click", function () {
         connectRoom(); publishPresence("na sala");
