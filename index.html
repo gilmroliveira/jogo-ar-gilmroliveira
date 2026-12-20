@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- jogo-ar v3: anti tela-preta + só jogadores + tela vermelha/vibração ao ser atingido 2026-12-19 -->
+<!-- jogo-ar v4: gravar p/ redes (9:16) + tela dividida 2 jogadores (WebRTC) 2026-12-20 -->
 <html lang="pt-BR">
   <head>
     <meta charset="utf-8" />
@@ -139,6 +139,19 @@
       .conn i { width: 9px; height: 9px; border-radius: 50%; background: #fbbf24; display: inline-block; }
       .conn.on i { background: #22ff88; }
       .conn.off i { background: #f87171; }
+      .side-btns button { padding: 8px 12px; font-size: 12px; }
+      #split-remote { position: absolute; z-index: 20; left: 0; right: 0; bottom: 0; height: 38dvh; display: none;
+        border-top: 3px solid #22ff88; background: rgba(8,47,73,.94); pointer-events: none; overflow: hidden; }
+      #split-remote video { width: 100%; height: 100%; object-fit: cover; display: none; }
+      #split-remote-label { position: absolute; left: 10px; top: 10px; right: 10px; background: rgba(0,0,0,.68);
+        color: #bae6fd; font-size: 13px; font-weight: 800; padding: 7px 12px; border-radius: 999px; text-align: center; }
+      #rec-modal { position: absolute; inset: 0; z-index: 60; display: none; align-items: center; justify-content: center;
+        background: rgba(0,0,0,.82); padding: 18px; }
+      #rec-modal .box { width: min(420px, 100%); max-height: 92dvh; overflow-y: auto; background: rgba(5,8,7,.96);
+        border: 1px solid #1e3a30; border-radius: 24px; padding: 18px; text-align: center; }
+      #rec-preview { width: min(280px, 80vw); aspect-ratio: 9/16; object-fit: cover; border-radius: 16px; background: #000; }
+      .mic-row { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-size: 14px; color: #c7d8d0; }
+      .mic-row input { width: 22px; height: 22px; accent-color: #22ff88; }
       @media (prefers-reduced-motion: reduce) {
         #crosshair.locked .box, .pop, .feed-item { animation: none; }
         .float { animation-duration: .01s; }
@@ -157,6 +170,10 @@
       <div id="hit-overlay" aria-hidden="true"></div>
       <div id="drag" aria-hidden="true"></div>
       <div id="players-layer"></div>
+      <div id="split-remote" aria-hidden="true">
+        <video id="remote-video" autoplay playsinline muted disablepictureinpicture></video>
+        <div id="split-remote-label">👥 Aguardando jogador 2</div>
+      </div>
 
       <div id="crosshair" aria-hidden="true">
         <div class="box">
@@ -197,6 +214,8 @@
             <button type="button" id="btn-reload">↻ Recarregar</button>
             <button type="button" id="btn-cam">Ligar câmera</button>
             <button type="button" id="btn-gyro">Mira: arrastar</button>
+            <button type="button" id="btn-record">🔴 Gravar p/ redes</button>
+            <button type="button" id="btn-split">⛶ Tela dividida (2)</button>
             <button type="button" id="btn-exit" style="color:rgba(255,255,255,.8)">Sair</button>
           </div>
           <button type="button" id="shoot" class="mono" aria-label="Atirar"><span class="ico">◎</span>ATIRAR</button>
@@ -235,7 +254,11 @@
           <button type="button" class="btn-ghost mt8" id="btn-copy-invite">📋 Copiar convite com o código</button>
           <button type="button" class="btn-ghost mt8" id="btn-gyro-lobby">🧭 Ativar mira por movimento (giroscópio)</button>
 
+          <label class="mic-row"><input type="checkbox" id="rec-mic" /> 🎙 Gravar com a minha voz (microfone, só durante a gravação)</label>
+
           <ul class="rules">
+            <li>🔴 <strong>Gravar p/ redes:</strong> durante o jogo, toque em “Gravar p/ redes” — grava em vertical 9:16 com câmera, mira, HUD e placar; ao parar, compartilhe direto ou baixe para postar.</li>
+            <li>⛶ <strong>Tela dividida (2 jogadores):</strong> os dois entram na mesma sala e <strong>os dois</strong> tocam em “Tela dividida (2)” — a visão do outro aparece embaixo da sua, e a gravação junta as duas (você em cima, ele embaixo), igual aos vídeos de duelo. Só transmite quem ativar o modo.</li>
             <li>🧭 Para a mira por movimento funcionar, abra o link no <strong>Chrome</strong> (navegador interno de outros apps pode bloquear o sensor), segure o celular em pé e permita câmera e sensores.</li>
             <li>🎯 A mira fica no meio da tela: vire o celular (ou arraste o dedo) até o jogador entrar nela; ela fica azul com o nome dele quando está na mira.</li>
             <li>➤ Setas azuis na borda mostram para onde virar quando o jogador está fora da vista.</li>
@@ -269,6 +292,17 @@
           <button type="button" class="btn-ghost mt8" id="btn-back">Voltar à sala</button>
         </section>
       </main>
+    </div>
+
+    <div id="rec-modal" role="dialog" aria-label="Gravação pronta para compartilhar">
+      <div class="box">
+        <h2 style="margin:0 0 12px;font-size:22px">🎬 Gravação pronta!</h2>
+        <video id="rec-preview" controls playsinline></video>
+        <p class="small" id="rec-info" style="margin:12px 0 0"></p>
+        <button type="button" class="btn-main" id="btn-rec-share">📲 Compartilhar p/ redes</button>
+        <a id="btn-rec-download" class="btn-ghost mt8" style="display:block;text-decoration:none" href="#" download>⬇ Baixar vídeo</a>
+        <button type="button" class="btn-ghost mt8" id="btn-rec-close">Fechar e continuar jogando</button>
+      </div>
     </div>
 
     <script>
@@ -314,6 +348,7 @@
           g.gain.setValueAtTime(0.08, audioCtx.currentTime);
           g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + (dur || 0.09));
           o.connect(g); g.connect(audioCtx.destination);
+          if (typeof recAudioDest !== "undefined" && recAudioDest) { try { g.connect(recAudioDest); } catch (e) {} }
           o.start(); o.stop(audioCtx.currentTime + (dur || 0.09));
         } catch (e) { /* sem som neste aparelho */ }
       }
@@ -325,6 +360,7 @@
       var hitOverlayTimer = null;
       function showHitOverlay(killed) {
         // Jogador atingido: tela vermelha bem visível + vibração (silencioso se não suportar).
+        hitFlashUntil = Date.now() + (killed ? 900 : 600); hitFlashKilled = killed;
         var o = $("hit-overlay");
         o.style.transition = "none"; o.style.opacity = killed ? "1" : "0.85";
         void o.offsetWidth; // força aplicar antes de animar a saída
@@ -339,6 +375,7 @@
         item.className = "feed-item"; item.textContent = msg;
         if (color) item.style.color = color;
         box.appendChild(item);
+        if (typeof feedLog !== "undefined") { feedLog.push({ msg: msg, color: color, ts: Date.now() }); if (feedLog.length > 6) feedLog.shift(); }
         while (box.children.length > 4) box.removeChild(box.firstChild);
         setTimeout(function () { item.remove(); }, 4200);
       }
@@ -361,7 +398,7 @@
       function presencePayload(status) {
         return JSON.stringify({
           id: myId, name: myName(), score: score, hits: hits, shots: shots,
-          life: life, status: status || (screen === "playing" ? "jogando" : screen === "finished" ? "terminou" : "na sala"),
+          life: life, split: (typeof splitOn !== "undefined" && splitOn), status: status || (screen === "playing" ? "jogando" : screen === "finished" ? "terminou" : "na sala"),
           ts: Date.now()
         });
       }
@@ -392,6 +429,7 @@
           setConn("on", "Conectado à sala " + room + " — quem entrar com esse código joga com você.");
           client.subscribe(topicBase(room) + "/presence/+");
           client.subscribe(topicBase(room) + "/hit/" + myId);
+          client.subscribe(topicBase(room) + "/rtc/" + myId);
           publishPresence();
           renderRanking();
         });
@@ -407,9 +445,12 @@
             data.seenAt = Date.now();
             players[data.id] = data;
             if (isNew && screen !== "lobby") feed("◉ " + (data.name || "Jogador") + " entrou na sala — apareceu na sua tela!", "#7dd3fc");
+            if (typeof splitOn !== "undefined" && splitOn && data.split) maybeStartPeer(data);
             renderRanking();
           } else if (topic.indexOf("/hit/") !== -1) {
             onHitReceived(data);
+          } else if (topic.indexOf("/rtc/") !== -1) {
+            onRtc(data);
           }
         });
         renderRanking();
@@ -802,6 +843,7 @@
         $("life-fill").style.background = life > 50 ? "#22ff88" : life > 25 ? "#fbbf24" : "#f87171";
         $("life-num").textContent = Date.now() < respawnUntil ? "renascendo…" : life;
         syncSoloBanner();
+        if (typeof syncSplitUi === "function" && document.getElementById("btn-split")) syncSplitUi();
         var cross = locked ? "#38bdf8" : "#22ff88";
         var shootBtn = $("shoot");
         shootBtn.style.borderColor = cross;
@@ -898,12 +940,397 @@
         updateHud(); renderRanking();
       }
       function toLobby() {
+        if (typeof recording !== "undefined" && recording) stopRecord();
         screen = "lobby";
         clearInterval(gameTimer);
         $("controls").style.display = "none"; $("drag").style.display = "none";
         $("finished").style.display = "none"; $("lobby").style.display = "block"; camBanner("", false);
         publishPresence("na sala");
         updateHud(); renderRanking();
+      }
+
+
+      /* ---------- Gravar para redes + tela dividida 2 jogadores (v4) ----------
+         Gravação: canvas vertical 720x1280 (9:16) com câmera/cenário + HUD +
+         mira + jogadores, via MediaRecorder. No fim: compartilhar (Web Share
+         com arquivo) ou baixar. Tela dividida: WebRTC entre os 2 celulares da
+         sala, sinalização pelo mesmo MQTT; cada celular só transmite a própria
+         visão se o jogador ativar o modo nele. Na gravação dividida, a visão
+         de quem grava vai em cima e a do jogador 2 embaixo. */
+      var recCanvas = null, recCtx = null, canvasStream = null, canvasLoopOn = false;
+      var recording = false, recorder = null, recChunks = [], recStartedAt = 0, recTimer = null, recMime = "", recFile = null, recUrl = null, micStream = null, recAudioDest = null;
+      var splitOn = false, pc = null, peerId = null, peerName = "", remoteStream = null, iceQueue = [], hitFlashUntil = 0, hitFlashKilled = false, feedLog = [];
+
+      function ensureCanvas() {
+        if (!recCanvas) {
+          recCanvas = document.createElement("canvas");
+          recCanvas.width = 720; recCanvas.height = 1280;
+          recCtx = recCanvas.getContext("2d");
+        }
+        return recCanvas;
+      }
+      function ensureCanvasLoop() {
+        ensureCanvas();
+        if (canvasLoopOn) return;
+        canvasLoopOn = true;
+        (function frame() {
+          if (!recording && !splitOn) { canvasLoopOn = false; return; }
+          drawFrame();
+          requestAnimationFrame(frame);
+        })();
+      }
+      function drawCover(ctx, vid, x, y, w, h) {
+        var vw = vid.videoWidth, vh = vid.videoHeight;
+        if (!vw || !vh) return false;
+        var scale = Math.max(w / vw, h / vh), dw = vw * scale, dh = vh * scale;
+        ctx.drawImage(vid, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+        return true;
+      }
+      function pill(ctx, x, y, text, bg, fg, align) {
+        ctx.font = "800 24px system-ui, sans-serif";
+        var tw = ctx.measureText(text).width + 28;
+        var px = align === "right" ? x - tw : align === "center" ? x - tw / 2 : x;
+        ctx.fillStyle = bg;
+        ctx.beginPath(); ctx.roundRect(px, y, tw, 40, 20); ctx.fill();
+        ctx.fillStyle = fg; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText(text, px + tw / 2, y + 21);
+        ctx.textAlign = "left";
+        return tw;
+      }
+      function drawView(ctx, x0, y0, w, h, label, mine) {
+        ctx.save();
+        ctx.beginPath(); ctx.rect(x0, y0, w, h); ctx.clip();
+        var vid = $("cam");
+        if (!(camOn && vid.readyState >= 2 && drawCover(ctx, vid, x0, y0, w, h))) {
+          var g = ctx.createLinearGradient(0, y0, 0, y0 + h);
+          g.addColorStop(0, "#155e75"); g.addColorStop(0.55, "#166534"); g.addColorStop(1, "#14532d");
+          ctx.fillStyle = g; ctx.fillRect(x0, y0, w, h);
+          ctx.fillStyle = "rgba(251,191,36,.8)";
+          ctx.beginPath(); ctx.arc(x0 + w * 0.84, y0 + h * 0.12, 42, 0, 7); ctx.fill();
+          ctx.fillStyle = "#052e16"; ctx.fillRect(x0, y0 + h * 0.8, w, h * 0.2);
+          ctx.strokeStyle = "rgba(34,255,136,.12)"; ctx.lineWidth = 1;
+          for (var gx = x0; gx < x0 + w; gx += 56) { ctx.beginPath(); ctx.moveTo(gx, y0); ctx.lineTo(gx, y0 + h); ctx.stroke(); }
+          for (var gy = y0; gy < y0 + h; gy += 56) { ctx.beginPath(); ctx.moveTo(x0, gy); ctx.lineTo(x0 + w, gy); ctx.stroke(); }
+        }
+        if (mine && Date.now() < hitFlashUntil) {
+          var rg = ctx.createRadialGradient(x0 + w / 2, y0 + h / 2, 60, x0 + w / 2, y0 + h / 2, w * 0.75);
+          rg.addColorStop(0, "rgba(220,38,38,.25)"); rg.addColorStop(1, "rgba(127,29,29,.85)");
+          ctx.fillStyle = rg; ctx.fillRect(x0, y0, w, h);
+        }
+        // Jogadores ao redor (só na minha visão; a do jogador 2 já vem pronta dele)
+        if (mine && screen === "playing") {
+          var view = effView(), now = Date.now();
+          otherPlayers().forEach(function (p) {
+            if (p.life != null && p.life <= 0) return;
+            var b = playerBearing(p, now), proj = project(b.yaw, b.pitch, view);
+            if (proj.visible) {
+              var px = x0 + proj.x / 100 * w, py = y0 + proj.y / 100 * h;
+              ctx.beginPath(); ctx.arc(px, py, 46, 0, 7);
+              ctx.fillStyle = "rgba(8,47,73,.88)"; ctx.fill();
+              ctx.lineWidth = 5; ctx.strokeStyle = "#38bdf8"; ctx.stroke();
+              ctx.fillStyle = "#e0f2fe"; ctx.font = "900 40px system-ui, sans-serif";
+              ctx.textAlign = "center"; ctx.textBaseline = "middle";
+              ctx.fillText((p.name || "J").trim().charAt(0).toUpperCase() || "J", px, py + 2);
+              pill(ctx, px, py - 86, p.name || "Jogador", "rgba(0,0,0,.65)", "#bae6fd", "center");
+              var lf = clamp(p.life == null ? 100 : p.life, 0, 100);
+              ctx.fillStyle = "rgba(0,0,0,.65)"; ctx.beginPath(); ctx.roundRect(px - 46, py + 54, 92, 11, 6); ctx.fill();
+              ctx.fillStyle = lf > 50 ? "#22ff88" : lf > 25 ? "#fbbf24" : "#f87171";
+              ctx.beginPath(); ctx.roundRect(px - 46, py + 54, 92 * lf / 100, 11, 6); ctx.fill();
+            } else {
+              var ax = x0 + clamp(proj.x, 7, 93) / 100 * w, ay = y0 + clamp(proj.y, 16, 74) / 100 * h;
+              ctx.save(); ctx.translate(ax, ay); ctx.rotate(Math.atan2(-proj.dy, proj.dx));
+              ctx.fillStyle = "#38bdf8"; ctx.font = "900 40px system-ui, sans-serif";
+              ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("➤", 0, 0);
+              ctx.restore();
+            }
+          });
+          // Mira central
+          var cx = x0 + w / 2, cy = y0 + h * 0.46, color = locked ? "#38bdf8" : "#22ff88";
+          ctx.strokeStyle = color; ctx.lineWidth = 4; ctx.shadowColor = color; ctx.shadowBlur = 10;
+          [[0, -52, 0, -26], [0, 26, 0, 52], [-52, 0, -26, 0], [26, 0, 52, 0]].forEach(function (t) {
+            ctx.beginPath(); ctx.moveTo(cx + t[0], cy + t[1]); ctx.lineTo(cx + t[2], cy + t[3]); ctx.stroke();
+          });
+          ctx.beginPath(); ctx.arc(cx, cy, 34, 0, 7); ctx.lineWidth = 2; ctx.stroke();
+          ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(cx, cy, 5, 0, 7); ctx.fill();
+          ctx.shadowBlur = 0;
+          if (locked) pill(ctx, cx, cy + 62, (locked.p.name || "JOGADOR").toUpperCase() + " NA MIRA!", "rgba(0,0,0,.65)", color, "center");
+        }
+        // HUD
+        ctx.textBaseline = "middle";
+        var boxes = [["PONTOS", String(score), "#22ff88"], ["TEMPO", Math.ceil(timeLeft) + "s", timeLeft <= 10 && screen === "playing" ? "#f87171" : "#fff"], ["JOGADORES", String(1 + otherPlayers().length), "#67e8f9"]];
+        boxes.forEach(function (b, i) {
+          var bx = x0 + 16 + i * ((w - 32) / 3), bw = (w - 32) / 3 - 10;
+          ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.beginPath(); ctx.roundRect(bx, y0 + 16, bw, 76, 16); ctx.fill();
+          ctx.fillStyle = "#9fb3ab"; ctx.font = "700 17px ui-monospace, monospace"; ctx.textAlign = "center";
+          ctx.fillText(b[0], bx + bw / 2, y0 + 38);
+          ctx.fillStyle = b[2]; ctx.font = "900 36px ui-monospace, monospace";
+          ctx.fillText(b[1], bx + bw / 2, y0 + 70);
+        });
+        ctx.textAlign = "left";
+        if (mine) {
+          var now2 = Date.now(), shown = 0;
+          feedLog.slice().reverse().forEach(function (f) {
+            if (now2 - f.ts > 4200 || shown >= 3) return;
+            pill(ctx, x0 + 16, y0 + 108 + shown * 48, f.msg.slice(0, 42), "rgba(0,0,0,.65)", f.color || "#fff", "left");
+            shown++;
+          });
+          // Vida + munição
+          var ly = y0 + h - 46;
+          pill(ctx, x0 + 16, ly - 6, "❤ " + life, "rgba(0,0,0,.6)", "#fff", "left");
+          ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.beginPath(); ctx.roundRect(x0 + 130, ly + 4, w - 290, 16, 8); ctx.fill();
+          ctx.fillStyle = life > 50 ? "#22ff88" : life > 25 ? "#fbbf24" : "#f87171";
+          ctx.beginPath(); ctx.roundRect(x0 + 130, ly + 4, (w - 290) * clamp(life, 0, 100) / 100, 16, 8); ctx.fill();
+          pill(ctx, x0 + w - 16, ly - 6, "▮ " + ammo + "/" + MAGAZINE, "rgba(0,0,0,.6)", "#fff", "right");
+        }
+        if (label) pill(ctx, x0 + 16, y0 + h - 104, label, "rgba(0,0,0,.7)", "#22ff88", "left");
+        ctx.restore();
+      }
+      function drawFrame() {
+        var ctx = recCtx; if (!ctx) return;
+        ctx.fillStyle = "#050807"; ctx.fillRect(0, 0, 720, 1280);
+        if (splitOn) {
+          drawView(ctx, 0, 0, 720, 640, myName() + " (você)", true);
+          var rv = $("remote-video");
+          if (remoteStream && rv.readyState >= 2 && drawCover(ctx, rv, 0, 640, 720, 640)) {
+            pill(ctx, 16, 640 + 640 - 104, (peerName || "Jogador 2") + " — visão dele", "rgba(0,0,0,.7)", "#67e8f9", "left");
+          } else {
+            var g = ctx.createLinearGradient(0, 640, 0, 1280);
+            g.addColorStop(0, "#082f49"); g.addColorStop(1, "#0c4a6e");
+            ctx.fillStyle = g; ctx.fillRect(0, 640, 720, 640);
+            ctx.fillStyle = "#e0f2fe"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+            ctx.font = "900 38px system-ui, sans-serif";
+            ctx.fillText("👥 Aguardando o jogador 2", 360, 920);
+            ctx.font = "700 27px system-ui, sans-serif"; ctx.fillStyle = "#bae6fd";
+            ctx.fillText("Ele entra na sala " + cleanRoom() + " e toca em", 360, 978);
+            ctx.fillText("“Tela dividida (2)” no celular dele.", 360, 1018);
+            ctx.textAlign = "left";
+          }
+          ctx.fillStyle = "#22ff88"; ctx.fillRect(0, 637, 720, 6);
+        } else {
+          drawView(ctx, 0, 0, 720, 1280, "", true);
+        }
+        pill(ctx, 360, 1280 - 56, "@gilmroliveira · Missão AR · sala " + cleanRoom(), "rgba(0,0,0,.55)", "rgba(255,255,255,.92)", "center");
+        if (recording) {
+          var secs = Math.floor((Date.now() - recStartedAt) / 1000);
+          var mm = Math.floor(secs / 60), ss = ("0" + secs % 60).slice(-2);
+          pill(ctx, 704, 108, "● REC " + mm + ":" + ss, "rgba(127,29,29,.85)", "#fff", "right");
+        }
+      }
+
+      function pickMime() {
+        if (typeof MediaRecorder === "undefined") return null;
+        var opts = ["video/mp4;codecs=avc1.640028,mp4a.40.2", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"];
+        for (var i = 0; i < opts.length; i++) {
+          try { if (MediaRecorder.isTypeSupported(opts[i])) return opts[i]; } catch (e) {}
+        }
+        return "";
+      }
+      function fmtElapsed() {
+        var secs = Math.floor((Date.now() - recStartedAt) / 1000);
+        return Math.floor(secs / 60) + ":" + ("0" + secs % 60).slice(-2);
+      }
+      function syncRecordBtn() {
+        $("btn-record").textContent = recording ? "⏹ Parar gravação " + fmtElapsed() : "🔴 Gravar p/ redes";
+        $("btn-record").style.color = recording ? "#fca5a5" : "#fff";
+      }
+      function toggleRecord() {
+        if (recording) { stopRecord(); return; }
+        ensureCanvas();
+        if (!recCanvas.captureStream || typeof MediaRecorder === "undefined") {
+          feed("Este navegador não grava vídeo por aqui. Use a gravação de tela do celular ou abra no Chrome atualizado.", "#fde68a");
+          return;
+        }
+        var mime = pickMime();
+        if (mime === null) { feed("Gravação não suportada neste navegador — use a gravação de tela do celular.", "#fde68a"); return; }
+        recMime = mime;
+        $("btn-record").textContent = "Preparando gravação…";
+        var begin = function (extraTracks) {
+          try {
+            var tracks = recCanvas.captureStream(30).getVideoTracks();
+            // Sons do jogo entram na gravação.
+            try {
+              audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+              recAudioDest = audioCtx.createMediaStreamDestination();
+              tracks = tracks.concat(recAudioDest.stream.getAudioTracks());
+            } catch (e) { recAudioDest = null; }
+            tracks = tracks.concat(extraTracks || []);
+            var stream = new MediaStream(tracks);
+            recChunks = [];
+            recorder = new MediaRecorder(stream, recMime ? { mimeType: recMime, videoBitsPerSecond: 6000000 } : { videoBitsPerSecond: 6000000 });
+            recorder.ondataavailable = function (e) { if (e.data && e.data.size) recChunks.push(e.data); };
+            recorder.onstop = finalizeRecord;
+            recording = true; recStartedAt = Date.now();
+            ensureCanvasLoop();
+            recorder.start(250);
+            syncRecordBtn();
+            recTimer = setInterval(syncRecordBtn, 500);
+            setTimeout(function () { if (recording) { feed("Gravação parou no limite de 90s — compartilhe ou baixe.", "#fde68a"); stopRecord(); } }, 90000);
+            feed(splitOn ? "🔴 Gravando tela dividida p/ redes (você em cima, jogador 2 embaixo). Toque de novo para parar."
+                         : "🔴 Gravando p/ redes em vertical 9:16. Toque de novo para parar e compartilhar.", "#fca5a5");
+          } catch (e) {
+            recording = false; syncRecordBtn();
+            feed("Não consegui iniciar a gravação neste aparelho — use a gravação de tela do celular.", "#fde68a");
+          }
+        };
+        if ($("rec-mic") && $("rec-mic").checked && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+          navigator.mediaDevices.getUserMedia({ audio: true }).then(function (s) {
+            micStream = s; begin(s.getAudioTracks());
+          }).catch(function () {
+            feed("Microfone não liberado — gravando sem sua voz.", "#fde68a"); begin([]);
+          });
+        } else begin([]);
+      }
+      function stopRecord() {
+        if (!recording) return;
+        recording = false;
+        clearInterval(recTimer);
+        if (micStream) { micStream.getTracks().forEach(function (t) { t.stop(); }); micStream = null; }
+        try { if (recorder && recorder.state !== "inactive") recorder.stop(); } catch (e) { finalizeRecord(); }
+        syncRecordBtn();
+      }
+      function finalizeRecord() {
+        if (!recChunks.length) { feed("A gravação ficou vazia neste aparelho.", "#fde68a"); return; }
+        var type = (recorder && recorder.mimeType) || recMime || "video/webm";
+        var ext = type.indexOf("mp4") !== -1 ? "mp4" : "webm";
+        var blob = new Blob(recChunks, { type: type });
+        recFile = new File([blob], "jogo-ar-gilmroliveira-" + Date.now() + "." + ext, { type: type });
+        if (recUrl) URL.revokeObjectURL(recUrl);
+        recUrl = URL.createObjectURL(blob);
+        $("rec-preview").src = recUrl;
+        var dl = $("btn-rec-download");
+        dl.href = recUrl; dl.download = recFile.name;
+        $("rec-info").textContent = "Vídeo vertical 9:16 (" + ext.toUpperCase() + ", " + (blob.size / 1048576).toFixed(1) + " MB)"
+          + (splitOn ? " com tela dividida dos 2 jogadores." : ".")
+          + (ext === "webm" ? " Se o Instagram/TikTok não aceitar WebM, converta ou grave a tela — no Chrome do Android costuma aceitar." : "");
+        $("rec-modal").style.display = "flex";
+        feed("🎬 Gravação pronta! Compartilhe ou baixe.", "#86efac");
+      }
+      function shareRecord() {
+        if (!recFile) return;
+        var data = { files: [recFile], title: "Missão AR gilmroliveira", text: "🎯 Joguei a Missão AR do @gilmroliveira! Entra na sala " + cleanRoom() + " e tenta me acertar." };
+        if (navigator.canShare && navigator.canShare(data) && navigator.share) {
+          navigator.share(data).catch(function () {});
+        } else {
+          feed("Compartilhar direto não liberado aqui — baixe o vídeo e poste no Instagram/TikTok/WhatsApp.", "#fde68a");
+        }
+      }
+
+      /* ---------- Tela dividida 2 jogadores (WebRTC via MQTT) ---------- */
+      function rtcSend(to, msg) {
+        if (!mqttClient || !mqttClient.connected || !joinedRoom || !to) return;
+        msg.from = myId; msg.fromName = myName();
+        mqttClient.publish(topicBase(joinedRoom) + "/rtc/" + to, JSON.stringify(msg), { qos: 0 });
+      }
+      function syncSplitUi() {
+        $("btn-split").textContent = splitOn ? (remoteStream ? "⛶ Tela dividida ✓" : "⛶ Tela dividida: aguardando…") : "⛶ Tela dividida (2)";
+        var box = $("split-remote");
+        box.style.display = (splitOn && screen === "playing") ? "block" : "none";
+        $("split-remote-label").textContent = remoteStream
+          ? "👥 " + (peerName || "Jogador 2") + " — visão dele (a gravação junta as duas)"
+          : "👥 Aguardando jogador 2: ele entra na sala " + cleanRoom() + " e toca em “Tela dividida (2)”";
+        $("remote-video").style.display = remoteStream ? "block" : "none";
+      }
+      function toggleSplit() {
+        splitOn = !splitOn;
+        if (splitOn) {
+          if (typeof RTCPeerConnection === "undefined") {
+            splitOn = false;
+            feed("Este navegador não suporta tela dividida ao vivo. Cada um grava a própria visão e junta na edição.", "#fde68a");
+            syncSplitUi(); return;
+          }
+          ensureCanvasLoop();
+          feed("⛶ Tela dividida ligada. O outro jogador precisa tocar no mesmo botão no celular dele — aí a visão dele aparece embaixo e a gravação junta as duas.", "#7dd3fc");
+          otherPlayers().forEach(function (p) {
+            rtcSend(p.id, { kind: "hello" });
+            if (p.split) maybeStartPeer(p);
+          });
+        } else {
+          if (peerId) rtcSend(peerId, { kind: "bye" });
+          closePeer();
+          feed("Tela dividida desligada.", "#fde68a");
+        }
+        publishPresence();
+        syncSplitUi();
+      }
+      function maybeStartPeer(p) {
+        if (!splitOn || !p || p.id === myId) return;
+        if (pc && peerId === p.id) return;
+        peerName = p.name || peerName;
+        startPeer(p.id, myId < p.id); // quem tem o menor id faz a oferta (evita colisão)
+      }
+      function startPeer(id, initiator) {
+        closePeer();
+        peerId = id; iceQueue = [];
+        ensureCanvas(); ensureCanvasLoop();
+        pc = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.l.google.com:19302" }] });
+        var stream = recCanvas.captureStream(30);
+        stream.getTracks().forEach(function (t) { pc.addTrack(t, stream); });
+        pc.onicecandidate = function (e) {
+          if (e.candidate) rtcSend(peerId, { kind: "ice", candidate: e.candidate.toJSON() });
+        };
+        pc.ontrack = function (e) {
+          remoteStream = e.streams[0];
+          $("remote-video").srcObject = remoteStream;
+          feed("👥 Tela dividida conectada com " + (peerName || "jogador 2") + "! Grave p/ redes para juntar as duas visões.", "#86efac");
+          syncSplitUi();
+        };
+        pc.onconnectionstatechange = function () {
+          if (!pc) return;
+          if (pc.connectionState === "failed" || pc.connectionState === "disconnected" || pc.connectionState === "closed") {
+            if (remoteStream) feed("A visão do jogador 2 caiu (rede). Toque em Tela dividida de novo para reconectar.", "#fde68a");
+            remoteStream = null; $("remote-video").srcObject = null; syncSplitUi();
+          }
+        };
+        if (initiator) {
+          pc.createOffer().then(function (offer) {
+            return pc.setLocalDescription(offer);
+          }).then(function () {
+            rtcSend(peerId, { kind: "offer", sdp: pc.localDescription.toJSON() });
+          }).catch(function () { feed("Não consegui iniciar a tela dividida — tente de novo.", "#fde68a"); });
+        }
+        syncSplitUi();
+      }
+      function closePeer() {
+        if (pc) { try { pc.close(); } catch (e) {} pc = null; }
+        peerId = null; remoteStream = null; iceQueue = [];
+        var rv = $("remote-video"); if (rv) rv.srcObject = null;
+      }
+      function onRtc(msg) {
+        if (!msg || !msg.from || msg.from === myId) return;
+        if (msg.kind === "bye") {
+          if (peerId === msg.from) { closePeer(); feed("O jogador 2 desligou a tela dividida.", "#fde68a"); syncSplitUi(); }
+          return;
+        }
+        if (!splitOn) return; // só transmito/recebo se eu também ativei o modo
+        peerName = msg.fromName || peerName;
+        if (msg.kind === "hello") {
+          rtcSend(msg.from, { kind: "hello-ack" });
+          maybeStartPeer({ id: msg.from, name: msg.fromName, split: true });
+        } else if (msg.kind === "hello-ack") {
+          maybeStartPeer({ id: msg.from, name: msg.fromName, split: true });
+        } else if (msg.kind === "offer") {
+          if (!pc || peerId !== msg.from) startPeer(msg.from, false);
+          pc.setRemoteDescription(new RTCSessionDescription(msg.sdp)).then(function () {
+            iceQueue.forEach(function (c) { pc.addIceCandidate(new RTCIceCandidate(c)).catch(function () {}); });
+            iceQueue = [];
+            return pc.createAnswer();
+          }).then(function (answer) {
+            return pc.setLocalDescription(answer);
+          }).then(function () {
+            rtcSend(peerId, { kind: "answer", sdp: pc.localDescription.toJSON() });
+          }).catch(function () { feed("Falha ao conectar a tela dividida — tente de novo.", "#fde68a"); });
+        } else if (msg.kind === "answer") {
+          if (pc && peerId === msg.from) {
+            pc.setRemoteDescription(new RTCSessionDescription(msg.sdp)).then(function () {
+              iceQueue.forEach(function (c) { pc.addIceCandidate(new RTCIceCandidate(c)).catch(function () {}); });
+              iceQueue = [];
+            }).catch(function () {});
+          }
+        } else if (msg.kind === "ice") {
+          if (pc && peerId === msg.from && pc.remoteDescription) {
+            pc.addIceCandidate(new RTCIceCandidate(msg.candidate)).catch(function () {});
+          } else iceQueue.push(msg.candidate);
+        }
       }
 
       /* ---------- Controles ---------- */
@@ -929,6 +1356,13 @@
       $("btn-gyro").addEventListener("click", function () { gyroOn ? disableGyro() : enableGyro(); });
       $("btn-gyro-lobby").addEventListener("click", function () { gyroOn ? disableGyro() : enableGyro(); });
       $("btn-exit").addEventListener("click", toLobby);
+      $("btn-record").addEventListener("click", toggleRecord);
+      $("btn-split").addEventListener("click", toggleSplit);
+      $("btn-rec-share").addEventListener("click", shareRecord);
+      $("btn-rec-close").addEventListener("click", function () {
+        $("rec-modal").style.display = "none";
+        var pv = $("rec-preview"); try { pv.pause(); } catch (e) {}
+      });
       $("btn-start-cam").addEventListener("click", function () { startGame(true); });
       $("btn-start-train").addEventListener("click", function () { startGame(false); });
       $("btn-again").addEventListener("click", function () { startGame(camOn); });
